@@ -90,6 +90,20 @@ object TemaAyari {
         val p = ctx.getSharedPreferences(DOSYA, android.content.Context.MODE_PRIVATE)
         secim.value = p.getString("tema", "sistem") ?: "sistem"
         duvarKagidi.value = p.getBoolean("duvarKagidiRenkleri", true)
+        sistemeBildir(ctx)
+    }
+
+    /** Android 12+: seçilen temayı sisteme bildirir; böylece uygulama açılırken çıkan sistem açılış ekranı
+     *  da (telefon açık temadayken bile) uygulamanın temasıyla, koyu seçildiyse koyu gelir. */
+    private fun sistemeBildir(ctx: android.content.Context) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val um = ctx.getSystemService(android.app.UiModeManager::class.java) ?: return
+        val mod = when (secim.value) {
+            "koyu" -> android.app.UiModeManager.MODE_NIGHT_YES
+            "acik" -> android.app.UiModeManager.MODE_NIGHT_NO
+            else -> android.app.UiModeManager.MODE_NIGHT_AUTO
+        }
+        runCatching { um.setApplicationNightMode(mod) }
     }
 
     fun ayarla(ctx: android.content.Context, tema: String? = null, duvar: Boolean? = null) {
@@ -97,6 +111,7 @@ object TemaAyari {
         tema?.let { secim.value = it; e.putString("tema", it) }
         duvar?.let { duvarKagidi.value = it; e.putBoolean("duvarKagidiRenkleri", it) }
         e.apply()
+        if (tema != null) sistemeBildir(ctx)
     }
 }
 
