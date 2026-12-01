@@ -113,5 +113,24 @@ Rectangle {
             enabled: !App.busy && school.text.trim().length > 3 && tc.text.length > 0 && password.text.length > 0
             onClicked: { root.error = ""; App.login(school.text, tc.text, password.text, remember.checked) }
         }
+        // Okul hesabı olmayanlar için uydurma verilerle örnek hesap
+        Text {
+            id: demoLink
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 4
+            text: qsTr("Hesabın yok mu? <b>Örnek hesapla dene</b>")
+            textFormat: Text.StyledText
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSmall
+            color: demoArea.containsMouse ? Theme.accent : Theme.textMuted
+            visible: !App.busy
+            MouseArea {
+                id: demoArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: { root.error = ""; App.startDemo() }
+            }
+        }
     }
 }

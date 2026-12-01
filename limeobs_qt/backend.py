@@ -18,6 +18,7 @@ from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 import akbim_api
 import api_bridge
 import ai_assistant
+import demo
 import school_calendar
 import telegram_notify
 import updater
@@ -179,6 +180,20 @@ class Backend(QObject):
         self._busy = value
         self.busyChanged.emit()
 
+    demoChanged = Signal()
+
+    def _get_demo(self):
+        return demo.active()
+
+    isDemo = Property(bool, _get_demo, notify=demoChanged)
+
+    @Slot()
+    def startDemo(self):
+        """Okul hesabı olmadan, uydurma verilerle örnek hesap (ağa çıkılmaz, kayıtlı girişe dokunulmaz)."""
+        demo.enable()
+        self.demoChanged.emit()
+        self._on_login_result(True, "")
+
     @Slot()
     def tryAutoLogin(self):
         """Kayıtlı oturum ya da anahtarlıktaki bilgilerle sessizce giriş dener."""
@@ -221,6 +236,9 @@ class Backend(QObject):
     @Slot(str, str, str, bool)
     def login(self, school, tc, password, remember):
         tc, password, school = tc.strip(), password.strip(), (school or "").strip()
+        if demo.is_demo_login(school, tc, password):
+            self.startDemo()
+            return
         if not school:
             self.loginFailed.emit("Okulunun OBS adresini yaz (ör. okuladiobs.com).")
             return
@@ -262,6 +280,8 @@ class Backend(QObject):
         self.loggedInChanged.emit()
         self.refresh("profile")
         self.refresh("home")
+        if demo.active():
+            return
         if telegram_notify.is_linked():
             self._tg_timer.start()
             QTimer.singleShot(60_000, self._telegram_check)
@@ -270,6 +290,16 @@ class Backend(QObject):
 
     @Slot()
     def logout(self):
+        if demo.active():
+            demo.disable()
+            self.demoChanged.emit()
+            self._conversation.reset()
+            self._data.clear()
+            self._profile = {}
+            self._logged_in = False
+            self.profileChanged.emit()
+            self.loggedInChanged.emit()
+            return
         self._desk_timer.stop()
         try:
             (self._root / "masaustu_gorulen.json").unlink(missing_ok=True)
@@ -423,7 +453,7 @@ class Backend(QObject):
             self._set_background(False)
 
     def _telegram_check(self):
-        if self._tg_checking or not telegram_notify.is_linked():
+        if self._tg_checking or demo.active() or not telegram_notify.is_linked():
             return
         self._tg_checking = True
 
@@ -556,7 +586,7 @@ class Backend(QObject):
 
     def _desktop_check(self):
         """Yeni ödev, mesaj, duyuru ve sınav sonuçlarını tepsi bildirimiyle haber verir (yalnızca tepsi açıkken)."""
-        if self._desk_checking or not (self._tray_enabled and self._tray_available and self._logged_in):
+        if self._desk_checking or demo.active() or not (self._tray_enabled and self._tray_available and self._logged_in):
             return
         self._desk_checking = True
 
@@ -672,6 +702,8 @@ class Backend(QObject):
 
     @staticmethod
     def _menus():
+        if demo.active():
+            return demo.menus()
         data = api_bridge.fetch_food_list_data()
         return parse_food_menu(data.get("pdf_bytes")) if data.get("pdf_bytes") else []
 

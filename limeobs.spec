@@ -28,7 +28,7 @@ hiddenimports = [
     "keyring.backends", "pypdf", "bs4", "requests",
     # backend ve yardımcı modüller yol eklenerek içe aktarıldığı için açıkça belirtilir
     "api_bridge", "ai_assistant", "school_calendar", "food_menu", "security", "backend", "schedule_pdf",
-    "updater", "version",
+    "updater", "version", "demo",
     "telegram_notify",
 ]
 for pkg in ("requests", "bs4", "keyring", "pypdf") + (("jeepney",) if not (IS_MAC or IS_WIN) else ()):
