@@ -113,4 +113,4 @@ subprocess.run([str(bin_dir / "makepri.exe"), "createconfig", "/cf", str(pri_cfg
 subprocess.run([str(bin_dir / "makepri.exe"), "new", "/pr", str(STAGE), "/cf", str(pri_cfg),
                 "/of", str(STAGE / "resources.pri"), "/o"], check=True)
 subprocess.run([str(bin_dir / "makeappx.exe"), "pack", "/d", str(STAGE), "/p", str(OUT), "/o"], check=True)
-print(f"{OUT} hazır (sürüm {msix_version})")
+print(f"{OUT} ok ({msix_version})")
