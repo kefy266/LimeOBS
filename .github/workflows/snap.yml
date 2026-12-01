@@ -1,0 +1,20 @@
+name: Snap
+
+# Snap Store paketi; sürüm etiketinde ya da elle tetiklenince derlenir.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  snap:
+    name: Snap (amd64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: snapcore/action-build@v1
+        id: build
+      - uses: actions/upload-artifact@v5
+        with:
+          name: LimeOBS-Snap
+          path: ${{ steps.build.outputs.snap }}

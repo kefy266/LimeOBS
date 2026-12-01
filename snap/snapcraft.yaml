@@ -17,7 +17,7 @@ description: |
 website: https://lime.kaganefe.com
 source-code: https://github.com/kefy266/LimeOBS
 issues: https://github.com/kefy266/LimeOBS/issues
-license: Proprietary
+license: proprietary
 grade: stable
 confinement: strict
 platforms:
