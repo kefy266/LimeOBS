@@ -741,7 +741,8 @@ class Backend(QObject):
         eff_lessons = self._lessons(index, eff)
 
         meals = []
-        for week in self._menus():
+        menus = self._menus()
+        for week in menus:
             for d in week["days"]:
                 if parse_day_date_obj(d["date"], default_year=today.year) == eff:
                     meals = list(dict.fromkeys(tr_title(m) for m in d["meals"] if m.strip().lower() not in ("bardak su", "su")))
@@ -773,6 +774,7 @@ class Backend(QObject):
             "bagLessons": unique_books,
             "foodTitle": {"Bugün": "Bugünün ana yemeği", "Yarın": "Yarının ana yemeği"}.get(eff_label, f"{eff_label} ana yemeği"),
             "mainDish": main_dish,
+            "noMenuText": "Bu ayın listesi henüz yayınlanmadı" if not menus else "Bu gün için menü yok",
             "restMenu": " • ".join(rest),
             "homeworkCount": len(pending),
             "homeworkSub": hw_sub,
@@ -902,7 +904,8 @@ class Backend(QObject):
                 if dd and dd >= today and not current:
                     current = len(weeks)
             weeks.append({"title": f"{w['week_num']}. Hafta", "days": days})
-        return {"weeks": weeks, "current": current}
+        has_pdf = bool(api_bridge.fetch_food_list_data().get("pdf_bytes"))
+        return {"weeks": weeks, "current": current, "hasPdf": has_pdf}
 
     def _load_messages(self):
         inbox, sent, _ = api_bridge.fetch_messages_data()

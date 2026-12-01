@@ -6,12 +6,14 @@ Kullanım:
   venv/bin/python scripts/qt_screenshot_tour.py ÇIKTI_KLASÖRÜ home,exams,homework+detail:2340
 Adım biçimi: <sayfa>[+detail:<ödev id>]   (ör. homework+detail:2340 → ödev ayrıntısını açar)
 """
+import os
 import runpy
 import sys
 from pathlib import Path
 
 from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QTimer, QtMsgType, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QApplication
 
 OUT = Path(sys.argv[1])
 STEPS = sys.argv[2].split(",")
@@ -45,6 +47,10 @@ def tour(app, tries=0):
         QTimer.singleShot(500, lambda: tour(app, tries + 1))
         return
     window = windows[0]
+    size = os.environ.get("TOUR_SIZE")  # ör. 1174x830
+    if size:
+        w, h = map(int, size.split("x"))
+        window.resize(w, h)
 
     def step(k):
         if k >= len(STEPS):
@@ -93,4 +99,5 @@ def exec_with_tour(*_):
 
 
 QGuiApplication.exec = exec_with_tour
+QApplication.exec = exec_with_tour
 runpy.run_path(str(Path(__file__).resolve().parent.parent / "limeobs_qt" / "main.py"), run_name="__main__")

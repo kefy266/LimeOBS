@@ -15,6 +15,10 @@ Button {
     font.pixelSize: Theme.fontUi
     font.weight: Font.Medium
 
+    // Genişlik metnin doğal genişliğinden hesaplanır (Text.width'e bağlanırsa döngü olup buton daralıyordu)
+    implicitWidth: Math.max(implicitBackgroundWidth,
+                            leftPadding + rightPadding + label.implicitWidth + (iconName.length > 0 ? 24 : 0))
+
     readonly property color fg: variant === "primary" ? Theme.textOnAccent
                               : variant === "danger" ? Theme.danger : Theme.text
 
@@ -28,8 +32,9 @@ Button {
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {
+            id: label
             // Dar alanda taşmasın: sığmazsa "…" ile kısalır
-            width: Math.min(implicitWidth, control.availableWidth - (control.iconName.length > 0 ? 24 : 0))
+            width: Math.max(0, Math.min(implicitWidth, control.availableWidth - (control.iconName.length > 0 ? 24 : 0)))
             text: control.text
             elide: Text.ElideRight
             font: control.font

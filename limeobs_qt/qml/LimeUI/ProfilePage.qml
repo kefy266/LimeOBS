@@ -221,7 +221,7 @@ PageScaffold {
 
         // --- Bağlanıyor: Başlat'a basılmasını bekle
         RowLayout {
-            visible: !!page.tg && page.tg.waiting
+            visible: !!(page.tg && page.tg.waiting)
             Layout.fillWidth: true
             spacing: 12
             Spinner {}
@@ -242,7 +242,7 @@ PageScaffold {
 
         // --- Bağlı
         ColumnLayout {
-            visible: !!page.tg && page.tg.linked
+            visible: !!(page.tg && page.tg.linked)
             Layout.fillWidth: true
             spacing: 8
             Text {
@@ -267,9 +267,9 @@ PageScaffold {
                 }
             }
             OCheckBox {
-                visible: !!page.tg && page.tg.backgroundSupported
+                visible: !!(page.tg && page.tg.backgroundSupported)
                 text: qsTr("Uygulama kapalıyken de kontrol et")
-                checked: !!page.tg && page.tg.background
+                checked: !!(page.tg && page.tg.background)
                 onToggled: App.telegramSetBackground(checked)
             }
             RowLayout {

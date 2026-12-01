@@ -108,6 +108,8 @@ PageScaffold {
                 Layout.fillWidth: true
                 spacing: 2
                 Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
                     text: page.live ? page.live.title : ""
                     font.family: Theme.font
                     font.pixelSize: Theme.fontBody
@@ -115,6 +117,8 @@ PageScaffold {
                     color: Theme.text
                 }
                 Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
                     text: page.live ? page.live.detail : ""
                     font.family: Theme.font
                     font.pixelSize: Theme.fontSmall
@@ -183,10 +187,10 @@ PageScaffold {
             iconName: "food"
             Text {
                 Layout.fillWidth: true
-                text: page.ready && page.pageData.mainDish ? page.pageData.mainDish : qsTr("Menü bulunamadı")
+                text: page.ready && page.pageData.mainDish ? page.pageData.mainDish : (page.ready ? page.pageData.noMenuText : "")
                 wrapMode: Text.WordWrap
                 font.family: Theme.font
-                font.pixelSize: Theme.fontTitle + 2
+                font.pixelSize: page.ready && page.pageData.mainDish ? Theme.fontTitle + 2 : Theme.fontBody
                 font.weight: Font.DemiBold
                 color: Theme.text
             }

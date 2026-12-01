@@ -22,6 +22,7 @@ PageScaffold {
         }
         Item { Layout.fillWidth: true }
         OButton {
+            visible: page.ready && page.pageData.hasPdf
             text: qsTr("PDF'i aç")
             iconName: "file"
             onClicked: App.openFoodPdf()
