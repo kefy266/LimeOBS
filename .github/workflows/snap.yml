@@ -12,9 +12,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - uses: snapcore/action-build@v1
-        id: build
+      # Runner'daki Docker LXD ağını kestiği için doğrudan runner üzerinde (core24 = Ubuntu 24.04) derlenir
+      - name: Snapcraft
+        run: sudo snap install --classic snapcraft
+      - name: Derle
+        run: sudo snapcraft pack --destructive-mode --output LimeOBS.snap
       - uses: actions/upload-artifact@v5
         with:
           name: LimeOBS-Snap
-          path: ${{ steps.build.outputs.snap }}
+          path: LimeOBS.snap
