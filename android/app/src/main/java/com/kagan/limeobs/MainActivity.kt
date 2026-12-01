@@ -75,6 +75,9 @@ class MainActivity : ComponentActivity() {
             LimeTema {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     var girisli by remember { mutableStateOf(obs.kayitliGirisVar) }
+                    // Kayıtlı hesapla açılışta kısa karşılama animasyonu; panel arkada yüklenmeye başlar
+                    var acilis by remember { mutableStateOf(obs.kayitliGirisVar && savedInstanceState == null) }
+                    LaunchedEffect(Unit) { if (acilis) { kotlinx.coroutines.delay(1500); acilis = false } }
                     val izin = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
                     LaunchedEffect(girisli) {
                         if (girisli) {
@@ -82,17 +85,22 @@ class MainActivity : ComponentActivity() {
                             if (obs.bildirimlerAcik) BildirimIscisi.planla(this@MainActivity)
                         }
                     }
-                    AnimatedContent(girisli, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "giris") { acik ->
-                        if (acik) {
-                            GuncellemeDenetleyici()
-                            AnaIskelet(cikis = {
-                                obs.cikisYap()
-                                BildirimIscisi.iptal(this@MainActivity)
-                                girisli = false
-                            })
-                        } else {
-                            GirisEkrani { girisli = true }
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                        AnimatedContent(girisli, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "giris") { acik ->
+                            if (acik) {
+                                GuncellemeDenetleyici()
+                                AnaIskelet(cikis = {
+                                    obs.cikisYap()
+                                    BildirimIscisi.iptal(this@MainActivity)
+                                    girisli = false
+                                })
+                            } else {
+                                GirisEkrani { girisli = true }
+                            }
                         }
+                        androidx.compose.animation.AnimatedVisibility(
+                            acilis, enter = fadeIn(), exit = fadeOut(androidx.compose.animation.core.tween(400)),
+                        ) { AcilisAnimasyonu() }
                     }
                 }
             }
