@@ -124,7 +124,8 @@ def main():
         return
     QGuiApplication.setApplicationName("LimeOBS")
     QGuiApplication.setOrganizationName("LimeOBS")
-    QGuiApplication.setDesktopFileName("com.kagan.limeobs")
+    # Snap'te masaüstü dosyası <snap>_<uygulama>.desktop adıyla kurulur; pencere ikonu buna göre eşleşir
+    QGuiApplication.setDesktopFileName("limeobs_limeobs" if os.environ.get("SNAP_NAME") else "com.kagan.limeobs")
     app = QApplication(sys.argv)  # QSystemTrayIcon için QApplication (Qt Widgets) gerekir
     icon = QIcon(str(BUNDLE_DIR / "akbim_frontend" / "app_icon.png"))
     app.setWindowIcon(icon)

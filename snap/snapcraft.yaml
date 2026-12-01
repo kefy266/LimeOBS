@@ -1,0 +1,87 @@
+name: limeobs
+title: LimeOBS
+base: core24
+icon: snap/gui/limeobs.png
+adopt-info: limeobs
+summary: Akbim OBS kullanan okullar için öğrenci uygulaması
+description: |
+  LimeOBS, Akbim OBS kullanan okulların öğrencileri için bağımsız bir istemcidir.
+  Ödevler, sınavlar, notlar, ders programı, devamsızlık, mesajlar, yemek listesi,
+  okul takvimi, yapay zekâ asistanı ve fotoğraftan soru çözücü tek uygulamada.
+
+  Okul bilgileri doğrudan okulun OBS sunucusundan alınır; giriş bilgileri yalnızca
+  cihazdaki şifreli anahtarlıkta saklanır. Reklam ve izleme yoktur.
+  Akbim ya da okullarla resmî bir bağı yoktur.
+
+  Gizlilik: https://lime.kaganefe.com/gizlilik
+website: https://lime.kaganefe.com
+source-code: https://github.com/kefy266/LimeOBS
+issues: https://github.com/kefy266/LimeOBS/issues
+license: Proprietary
+grade: stable
+confinement: strict
+platforms:
+  amd64:
+
+apps:
+  limeobs:
+    command: opt/limeobs/limeobs-bin
+    extensions: [gnome]
+    desktop: usr/share/applications/limeobs.desktop
+    common-id: com.kagan.limeobs
+    environment:
+      QT_QPA_PLATFORM: "wayland;xcb"
+    plugs:
+      - network
+      - home
+      - password-manager-service
+      - audio-playback
+
+parts:
+  limeobs:
+    plugin: nil
+    # Yalnızca git'e işlenmiş dosyalar alınır (yerel oturum/ayar dosyaları pakete girmez)
+    source: .
+    source-type: git
+    build-packages:
+      - python3-venv
+      - python3-dev
+      - imagemagick
+    stage-packages:
+      - libxcb-cursor0
+      - libxcb-icccm4
+      - libxcb-image0
+      - libxcb-keysyms1
+      - libxcb-render-util0
+      - libxcb-shape0
+      - libxcb-xinerama0
+      - libxcb-xkb1
+      - libxkbcommon-x11-0
+      - libegl1
+      - libopengl0
+      - libgssapi-krb5-2
+    override-pull: |
+      craftctl default
+      craftctl set version="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' limeobs_qt/version.py)"
+    override-build: |
+      python3 -m venv "$CRAFT_PART_BUILD/.venv"
+      "$CRAFT_PART_BUILD/.venv/bin/pip" install -q pyinstaller pillow -r requirements.txt
+      "$CRAFT_PART_BUILD/.venv/bin/pyinstaller" --noconfirm --clean limeobs.spec
+      install -d "$CRAFT_PART_INSTALL/opt" "$CRAFT_PART_INSTALL/usr/share/applications"
+      cp -r dist/limeobs-bin "$CRAFT_PART_INSTALL/opt/limeobs"
+      for s in 48 128 256 512; do
+        d="$CRAFT_PART_INSTALL/usr/share/icons/hicolor/${s}x${s}/apps"
+        install -d "$d"
+        convert akbim_frontend/app_icon.png -resize ${s}x${s} "$d/limeobs.png"
+      done
+      cat > "$CRAFT_PART_INSTALL/usr/share/applications/limeobs.desktop" <<'D'
+      [Desktop Entry]
+      Type=Application
+      Name=LimeOBS
+      GenericName=Öğrenci Bilgi Sistemi
+      Comment=Ödevler, sınavlar, ders programı ve yapay zekâ asistanı
+      Exec=limeobs
+      Icon=${SNAP}/meta/gui/icon.png
+      Categories=Education;
+      Terminal=false
+      D
