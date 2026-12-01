@@ -13,6 +13,10 @@ Rectangle {
         function onLoginFailed(message) { root.error = message }
     }
 
+    // İlk odak yalnızca açılışta verilir: okul adresi kayıtlıysa T.C. alanı, değilse okul alanı.
+    // (Bağlama olarak yazılırsa okul alanına yazılan ilk harfte odak T.C. alanına kaçıyordu.)
+    Component.onCompleted: (App.schoolUrl.length > 0 ? tc : school).forceActiveFocus()
+
     component Field: TextField {
         id: field
         Layout.fillWidth: true
@@ -75,7 +79,6 @@ Rectangle {
             placeholderText: qsTr("T.C. kimlik numarası")
             inputMethodHints: Qt.ImhDigitsOnly
             maximumLength: 11
-            focus: school.text.length > 0
             onAccepted: password.forceActiveFocus()
         }
         Field {
