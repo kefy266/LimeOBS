@@ -31,7 +31,7 @@ hiddenimports = [
     "updater", "version",
     "telegram_notify",
 ]
-for pkg in ("requests", "bs4", "keyring", "pypdf"):
+for pkg in ("requests", "bs4", "keyring", "pypdf") + (("jeepney",) if not (IS_MAC or IS_WIN) else ()):
     d, b, h = collect_all(pkg)
     datas += d; binaries += b; hiddenimports += h
 

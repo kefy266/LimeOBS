@@ -100,14 +100,78 @@ def _candidate_device_secrets():
     return keys
 
 
-def encrypt_string(data: str) -> str:
-    """Verilen metni işletim sistemine uygun yerel şifreleme ile korur."""
+_PORTAL_KEY = False  # False: henüz denenmedi
+
+
+def _sandboxed() -> bool:
+    return bool(os.environ.get("SNAP_NAME") or os.environ.get("FLATPAK_ID"))
+
+
+def _portal_key() -> Optional[bytes]:
+    """
+    Snap/Flatpak içinde, masaüstünün Secret portalından (org.freedesktop.portal.Secret) bu uygulamaya özel,
+    kalıcı gizli anahtarı alır. Anahtar kullanıcının anahtarlığında (GNOME Keyring / KWallet) tutulur ve
+    yalnızca bu uygulamaya verilir; ek izin gerektirmez. Korumasız (sandbox dışı) çalışmada kullanılmaz,
+    çünkü orada uygulama kimliği olmadığı için anahtar tüm uygulamalarca paylaşılır.
+    """
+    global _PORTAL_KEY
+    if _PORTAL_KEY is not False:
+        return _PORTAL_KEY
+    _PORTAL_KEY = None
+    if not sys.platform.startswith("linux") or not _sandboxed():
+        return None
+    r = w = None
+    try:
+        import secrets as _secrets
+        from jeepney import DBusAddress, MatchRule, message_bus, new_method_call
+        from jeepney.io.blocking import open_dbus_connection
+
+        r, w = os.pipe()
+        with open_dbus_connection(bus="SESSION", enable_fds=True) as conn:
+            token = "limeobs" + _secrets.token_hex(4)
+            sender = conn.unique_name[1:].replace(".", "_")
+            handle = f"/org/freedesktop/portal/desktop/request/{sender}/{token}"
+            rule = MatchRule(type="signal", interface="org.freedesktop.portal.Request",
+                             member="Response", path=handle)
+            conn.send_and_get_reply(new_method_call(message_bus, "AddMatch", "s", (rule.serialise(),)), timeout=5)
+            addr = DBusAddress("/org/freedesktop/portal/desktop", bus_name="org.freedesktop.portal.Desktop",
+                               interface="org.freedesktop.portal.Secret")
+            with conn.filter(rule) as queue:
+                conn.send_and_get_reply(new_method_call(addr, "RetrieveSecret", "ha{sv}",
+                                                        (w, {"handle_token": ("s", token)})), timeout=10)
+                os.close(w)
+                w = None
+                response = conn.recv_until_filtered(queue, timeout=30)
+            if response.body[0] != 0:
+                return None
+        data = b""
+        while True:
+            chunk = os.read(r, 4096)
+            if not chunk:
+                break
+            data += chunk
+        if len(data) >= 16:
+            _PORTAL_KEY = hashlib.sha256(b"limeobs-portal-vault::v1::" + data).digest()
+    except Exception as e:
+        print(f"[Güvenlik] Secret portalı kullanılamadı: {e}")
+    finally:
+        for fd in (r, w):
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+    return _PORTAL_KEY
+
+
+def encrypt_string(data: str, key: Optional[bytes] = None) -> str:
+    """Verilen metni işletim sistemine uygun yerel şifreleme ile korur (key verilirse onunla)."""
     if not data:
         return ""
     raw = data.encode('utf-8')
 
     # 1. Windows: Native DPAPI
-    if sys.platform == 'win32' and hasattr(sys, 'getwindowsversion'):
+    if key is None and sys.platform == 'win32' and hasattr(sys, 'getwindowsversion'):
         try:
             import ctypes
             in_blob = DATA_BLOB(len(raw), ctypes.cast(ctypes.create_string_buffer(raw), ctypes.POINTER(ctypes.c_byte)))
@@ -128,7 +192,7 @@ def encrypt_string(data: str) -> str:
             print(f"[Güvenlik] DPAPI hatası, fallback uygulanıyor: {e}")
 
     # 2. Linux / macOS / Fallback: 100.000 iterasyonlu PBKDF2 + AES benzeri keystream PRF
-    key = _get_device_secret()
+    key = key or _get_device_secret()
     nonce = os.urandom(16)
     keystream = hashlib.pbkdf2_hmac('sha256', key, nonce, 100000, len(raw))
     cipher = bytes([a ^ b for a, b in zip(raw, keystream)])
@@ -194,6 +258,17 @@ def generate_vault_payload(creds_dict: Dict[str, Any]) -> Dict[str, Any]:
         except Exception as e:
             print(f"[Güvenlik] Keyring kaydetme uyarısı: {e}")
 
+    # Snap/Flatpak: anahtarlık izni yoksa masaüstü Secret portalının uygulamaya özel anahtarı
+    pkey = _portal_key()
+    if pkey:
+        blob = encrypt_string(serialized, pkey)
+        return {
+            "version": 2,
+            "format": "portal_vault",
+            "blob": blob,
+            "integrity_hmac": hmac.new(pkey, blob.encode('utf-8'), hashlib.sha256).hexdigest(),
+        }
+
     encrypted_blob = encrypt_string(serialized)
     key = _get_device_secret()
     sig = hmac.new(key, encrypted_blob.encode('utf-8'), hashlib.sha256).hexdigest()
@@ -221,7 +296,20 @@ def unpack_vault_payload(vault_dict: Dict[str, Any]) -> Optional[Dict[str, Any]]
         except Exception:
             pass
 
-    # 2. Dosya Kasası (DPAPI / PBKDF2) kontrolü
+    # 2. Secret portalı anahtarıyla şifrelenmiş kasa (Snap/Flatpak)
+    if vault_dict.get("format") == "portal_vault":
+        try:
+            pkey = _portal_key()
+            blob = vault_dict.get("blob") or ""
+            sig = vault_dict.get("integrity_hmac") or ""
+            if not pkey or not hmac.compare_digest(sig, hmac.new(pkey, blob.encode('utf-8'), hashlib.sha256).hexdigest()):
+                return None
+            return json.loads(decrypt_string(blob, pkey))
+        except Exception as e:
+            print(f"[Güvenlik] Portal kasası çözülemedi: {e}")
+            return None
+
+    # 3. Dosya Kasası (DPAPI / PBKDF2) kontrolü
     try:
         blob = vault_dict.get("blob")
         sig = vault_dict.get("integrity_hmac")
