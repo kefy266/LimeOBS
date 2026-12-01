@@ -38,10 +38,25 @@ def _asset_name():
     return "LimeOBS-x86_64.AppImage" if os.environ.get("APPIMAGE") else None
 
 
+def store_package():
+    """Windows'ta Microsoft Store (MSIX) paketinden mi çalışıyoruz? Store sürümünü Store günceller."""
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        import ctypes
+        length = ctypes.c_uint32(0)
+        # Paket kimliği yoksa APPMODEL_ERROR_NO_PACKAGE (15700) döner
+        return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None) != 15700
+    except Exception:
+        return "\\WindowsApps\\" in sys.executable
+
+
 def mode():
-    """'paket', 'kaynak' ya da None (güncellenemez: ör. AppImage dışı Linux paketi)."""
+    """'paket', 'kaynak' ya da None (güncellenemez: ör. AppImage dışı Linux paketi ya da Store sürümü)."""
     if not FROZEN:
         return "kaynak"
+    if store_package():
+        return None
     return "paket" if _asset_name() else None
 
 

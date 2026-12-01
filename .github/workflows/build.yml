@@ -107,10 +107,24 @@ jobs:
           pyinstaller --noconfirm --clean limeobs.spec
           python -c "import shutil; shutil.make_archive('LimeOBS-Windows-Portable', 'zip', 'dist', 'LimeOBS')"
 
+      # Microsoft Store paketi (imzasız; Store yüklerken imzalar). Kimlik bilgileri Partner Center'dan alınıp
+      # depo değişkeni olarak girilir; girilmemişse paketin derlendiğini doğrulamak için deneme kimliği kullanılır.
+      - name: Store paketi (MSIX)
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME || 'LimeOBS.Deneme' }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=LimeOBS-Deneme' }}
+          MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME || 'LimeOBS' }}
+        run: python packaging/msix/make_msix.py dist/LimeOBS LimeOBS-Windows-Store.msix
+
       - uses: actions/upload-artifact@v5
         with:
           name: LimeOBS-Windows
           path: LimeOBS-Windows-Portable.zip
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: LimeOBS-Windows-Store
+          path: LimeOBS-Windows-Store.msix
 
   release:
     name: GitHub Release
