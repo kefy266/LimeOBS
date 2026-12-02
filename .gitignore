@@ -1,6 +1,7 @@
 # Kişisel veriler / oturum (ASLA commit etme)
 akbim_config.json
 akbim_session.pkl
+akbim_session.json
 *.pkl
 lime_daemon_state.json
 .env
@@ -13,9 +14,11 @@ __pycache__/
 *.pyc
 venv/
 .venv/
+.venv-windows/
 
 # Derleme çıktıları
 build/
+build-appimage/
 dist/
 dist_appimage/
 LimeOBS_Windows_Portable/

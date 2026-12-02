@@ -7,6 +7,7 @@ basit listelere/sözlüklere çevirir. Ağ işleri iş parçacığında yapılı
 _resultReady sinyaliyle döner.
 """
 import html
+import importlib
 import json
 import re
 import threading
@@ -26,7 +27,7 @@ from version import VERSION
 from food_menu import parse_day_date_obj, parse_food_menu
 
 try:  # QtMultimedia (PySide6-Addons) yoksa ses/video dosyaları harici programda açılır
-    from PySide6 import QtMultimedia  # noqa: F401
+    importlib.import_module("PySide6.QtMultimedia")
     MEDIA_OK = True
 except ImportError:
     MEDIA_OK = False

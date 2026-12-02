@@ -11,7 +11,7 @@ Sistem PHP oturum çerezleri (`PHPSESSID`) üzerinden çalışır. Oturumu diske
 ### Temel Değişkenler
 
 - **BASEURL:** `https://okuladiobs.com`
-- **Cookie Dosyası:** `akbim_session.pkl`
+- **Cookie Dosyası:** `akbim_session.json` (çalıştırılabilir olmayan JSON biçimi)
 
 ---
 
@@ -67,25 +67,20 @@ Sistem PHP oturum çerezleri (`PHPSESSID`) üzerinden çalışır. Oturumu diske
 Tüm istekleri ve oturumu yöneten temel dosya:
 
 ```python
-import os
-import pickle
 import requests
 
 BASEURL = "https://okuladiobs.com"
-COOKIE_FILE = "akbim_session.pkl"
+COOKIE_FILE = "akbim_session.json"
 
 session = requests.Session()
 
 def save_session():
-    with open(COOKIE_FILE, "wb") as f:
-        pickle.dump(session.cookies, f)
+    """Çerezleri sürümlü JSON olarak, 0600 izniyle ve atomik biçimde kaydeder."""
+    ...
 
 def load_session():
-    if not os.path.exists(COOKIE_FILE):
-        return False
-    with open(COOKIE_FILE, "rb") as f:
-        session.cookies.update(pickle.load(f))
-    return True
+    """JSON yapısını doğrular; bozuk veya eski dosyada False döner."""
+    ...
 
 def check_session():
     try:

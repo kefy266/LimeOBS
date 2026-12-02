@@ -1,7 +1,7 @@
 """
 LimeOBS masaüstü otomatik güncelleme.
 
-- Paketli sürüm (AppImage / Windows taşınabilir / macOS .app): GitHub'daki son sürümü denetler, yeni ise kendi
+- Paketli sürüm (Linux AppImage / Windows taşınabilir): GitHub'daki son sürümü denetler, yeni ise kendi
   platformunun dosyasını indirir, uygulama kapanınca eskisinin yerine koyar ve yeniden başlatır.
 - Kaynak koddan çalışma (git deposu): diskteki kod çalışan koddan yeniyse (version.py değişmişse) yeniden başlatmayı
   önerir. Pencere kapatılınca tepside kalan uygulama böylece eski kodla günlerce çalışmaz.
@@ -14,10 +14,11 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import requests
 
+from platform_paths import update_cache_dir
 from version import VERSION
 
 REPO = "kefy266/LimeOBS"
@@ -33,9 +34,9 @@ def _tuple(v):
 def _asset_name():
     if sys.platform.startswith("win"):
         return "LimeOBS-Windows-Portable.zip"
-    if sys.platform == "darwin":
-        return "LimeOBS-macOS-arm64.zip"
-    return "LimeOBS-x86_64.AppImage" if os.environ.get("APPIMAGE") else None
+    if sys.platform.startswith("linux") and os.environ.get("APPIMAGE"):
+        return "LimeOBS-x86_64.AppImage"
+    return None
 
 
 def store_package():
@@ -86,19 +87,53 @@ def check():
 
 
 def download(info, progress=lambda done, total: None):
-    """Güncellemeyi geçici klasöre indirir; indirilen dosyanın yolunu döner."""
-    folder = Path(tempfile.mkdtemp(prefix="limeobs-guncelleme-"))
-    target = folder / _asset_name()
-    with requests.get(info["url"], stream=True, timeout=60, headers={"User-Agent": "LimeOBS"}) as res:
-        res.raise_for_status()
-        total = int(res.headers.get("Content-Length") or info.get("size") or 0)
-        done = 0
-        with open(target, "wb") as f:
-            for chunk in res.iter_content(1 << 16):
-                f.write(chunk)
-                done += len(chunk)
-                progress(done, total)
-    return target
+    """Güncellemeyi disk önbelleğine indirir; yarım indirmeyi geride bırakmaz."""
+    asset = _asset_name()
+    if not asset:
+        raise RuntimeError("Bu kurulum otomatik güncellenemiyor.")
+    cache = update_cache_dir()
+    cache.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="limeobs-", dir=cache))
+    target = folder / asset
+    partial = target.with_suffix(target.suffix + ".part")
+    try:
+        with requests.get(info["url"], stream=True, timeout=(15, 60), headers={"User-Agent": "LimeOBS"}) as res:
+            res.raise_for_status()
+            total = int(res.headers.get("Content-Length") or info.get("size") or 0)
+            done = 0
+            with open(partial, "wb") as file:
+                for chunk in res.iter_content(1 << 16):
+                    if not chunk:
+                        continue
+                    file.write(chunk)
+                    done += len(chunk)
+                    progress(done, total)
+            if total and done != total:
+                raise IOError(f"Güncelleme eksik indi ({done}/{total} bayt).")
+        os.replace(partial, target)
+        return target
+    except Exception:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+
+
+def _extract_windows_update(archive, destination):
+    """ZIP kaynağının hedef klasör dışına yazmasını engeller ve beklenen EXE'yi doğrular."""
+    destination = Path(destination)
+    with zipfile.ZipFile(archive) as package:
+        total = 0
+        for member in package.infolist():
+            path = PurePosixPath(member.filename.replace("\\", "/"))
+            if path.is_absolute() or ".." in path.parts or (path.parts and path.parts[0].endswith(":")):
+                raise ValueError("Güncelleme arşivinde güvensiz dosya yolu var.")
+            total += member.file_size
+            if total > 1_000_000_000:
+                raise ValueError("Güncelleme arşivi beklenenden büyük.")
+        package.extractall(destination)
+    executable = destination / "LimeOBS" / "LimeOBS.exe"
+    if not executable.is_file():
+        raise ValueError("Güncelleme arşivinde LimeOBS.exe bulunamadı.")
+    return executable
 
 
 def restart_source():
@@ -121,35 +156,18 @@ def install_and_restart(downloaded):
     pid = os.getpid()
     work = downloaded.parent
     if sys.platform.startswith("win"):
-        with zipfile.ZipFile(downloaded) as z:
-            z.extractall(work / "yeni")
+        extracted = work / "yeni"
+        _extract_windows_update(downloaded, extracted)
         app_dir = Path(sys.executable).resolve().parent
         exe = app_dir / Path(sys.executable).name
         script = work / "guncelle.bat"
         script.write_text(
             "@echo off\r\n"
             f":bekle\r\ntasklist /FI \"PID eq {pid}\" | find \"{pid}\" >nul && (timeout /t 1 >nul & goto bekle)\r\n"
-            f"robocopy \"{work / 'yeni' / 'LimeOBS'}\" \"{app_dir}\" /MIR /NJH /NJS /NFL /NDL >nul\r\n"
+            f"robocopy \"{extracted / 'LimeOBS'}\" \"{app_dir}\" /MIR /NJH /NJS /NFL /NDL >nul\r\n"
+            "if errorlevel 8 exit /b 1\r\n"
             f"start \"\" \"{exe}\"\r\n",
             encoding="utf-8")
         subprocess.Popen(["cmd", "/c", str(script)], creationflags=0x08000000)  # CREATE_NO_WINDOW
-        return
-
-    if sys.platform == "darwin":
-        app = Path(sys.executable).resolve()
-        while app.suffix != ".app" and app != app.parent:
-            app = app.parent
-        subprocess.run(["ditto", "-x", "-k", str(downloaded), str(work / "yeni")], check=True)
-        new_app = work / "yeni" / "LimeOBS.app"
-        script = work / "guncelle.sh"
-        script.write_text(
-            "#!/bin/sh\n"
-            f"while kill -0 {pid} 2>/dev/null; do sleep 1; done\n"
-            f"rm -rf \"{app}\" && mv \"{new_app}\" \"{app}\"\n"
-            f"xattr -dr com.apple.quarantine \"{app}\" 2>/dev/null\n"
-            f"open \"{app}\"\n",
-            encoding="utf-8")
-        script.chmod(0o755)
-        subprocess.Popen(["/bin/sh", str(script)], start_new_session=True)
         return
     raise RuntimeError("Bu kurulum otomatik güncellenemiyor.")

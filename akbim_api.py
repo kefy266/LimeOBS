@@ -2,7 +2,7 @@ from bs4 import BeautifulSoup
 import requests
 import json
 import os
-import pickle
+from pathlib import Path
 
 
 BASEURL = ""  # okul OBS adresi; girişte kullanıcı belirler (api_bridge.set_base_url)
@@ -18,7 +18,8 @@ class _TimeoutSession(requests.Session):
 
 session = _TimeoutSession()
 
-COOKIE_FILE = "akbim_session.pkl"
+COOKIE_FILE = "akbim_session.json"
+_COOKIE_FORMAT_VERSION = 1
 
 
 # =========================
@@ -26,9 +27,34 @@ COOKIE_FILE = "akbim_session.pkl"
 # =========================
 
 def save_session():
+    """Oturum çerezlerini çalıştırılabilir serileştirme kullanmadan atomik olarak kaydet."""
+    path = Path(COOKIE_FILE)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cookies = []
+    for cookie in session.cookies:
+        cookies.append({
+            "name": cookie.name,
+            "value": cookie.value,
+            "domain": cookie.domain,
+            "path": cookie.path,
+            "secure": cookie.secure,
+            "expires": cookie.expires,
+            "rest": dict(cookie._rest),
+        })
 
-    with open(COOKIE_FILE, "wb") as file:
-        pickle.dump(session.cookies, file)
+    temporary = path.with_name(f".{path.name}.tmp")
+    try:
+        with open(temporary, "w", encoding="utf-8") as file:
+            json.dump({"version": _COOKIE_FORMAT_VERSION, "cookies": cookies}, file)
+            file.flush()
+            os.fsync(file.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
 
 
 # =========================
@@ -36,13 +62,39 @@ def save_session():
 # =========================
 
 def load_session():
-
-    if not os.path.exists(COOKIE_FILE):
+    """JSON çerez deposunu yükle; eksik veya bozuk dosyada oturumu değiştirme."""
+    path = Path(COOKIE_FILE)
+    if not path.exists():
         return False
 
-    with open(COOKIE_FILE, "rb") as file:
-        session.cookies.update(pickle.load(file))
+    try:
+        if path.stat().st_size > 1_000_000:
+            return False
+        with open(path, "r", encoding="utf-8") as file:
+            payload = json.load(file)
+        if payload.get("version") != _COOKIE_FORMAT_VERSION or not isinstance(payload.get("cookies"), list):
+            return False
 
+        loaded = requests.cookies.RequestsCookieJar()
+        for item in payload["cookies"]:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+                return False
+            if not isinstance(item.get("value"), str):
+                return False
+            loaded.set_cookie(requests.cookies.create_cookie(
+                name=item["name"],
+                value=item["value"],
+                domain=item.get("domain") or "",
+                path=item.get("path") or "/",
+                secure=bool(item.get("secure")),
+                expires=item.get("expires"),
+                rest=item.get("rest") if isinstance(item.get("rest"), dict) else {},
+            ))
+    except (OSError, ValueError, TypeError):
+        return False
+
+    session.cookies.clear()
+    session.cookies.update(loaded)
     return True
 
 
@@ -219,5 +271,4 @@ def send_mail(title, content, receiver_user_type, receiver_user_id, reply_id="")
         return {"success": False, "msg": f"Sunucu hatası: {response.status_code}"}
     except Exception as e:
         return {"success": False, "msg": str(e)}
-
 

@@ -45,7 +45,8 @@ _CACHED_PHOTO_BYTES = None
 
 if getattr(sys, 'frozen', False):
     if sys.platform.startswith("win"):
-        CONFIG_DIR = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "LimeOBS"
+        CONFIG_DIR = Path(os.environ.get("APPDATA") or os.environ.get("LOCALAPPDATA")
+                          or Path.home() / "AppData" / "Roaming") / "LimeOBS"
     else:
         CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "limeobs"
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -169,7 +170,7 @@ def get_saved_credentials():
 
 
 def clear_saved_credentials():
-    """Oturum kapatıldığında kayıtlı kasa, bilgiler ve Linux/macOS anahtarlığını temizler."""
+    """Oturum kapatıldığında kayıtlı kasa, bilgiler ve sistem anahtarlığını temizler."""
     try:
         security.clear_system_keyring()
         if CONFIG_FILE.exists():
@@ -1533,8 +1534,7 @@ def get_student_general_report():
 
 def open_file_external(file_path):
     """
-    Çapraz platform (macOS, Linux, Windows) harici dosya / PDF açıcı.
-    macOS: 'open'
+    Windows ve Linux harici dosya / PDF açıcı.
     Linux: 'xdg-open'
     Windows: 'os.startfile'
     """
@@ -1544,12 +1544,12 @@ def open_file_external(file_path):
 
     try:
         p_str = str(file_path)
-        if sys.platform == "darwin":
-            subprocess.Popen(["open", p_str])
-        elif sys.platform.startswith("win"):
+        if sys.platform.startswith("win"):
             os.startfile(p_str)
-        else:
+        elif sys.platform.startswith("linux"):
             subprocess.Popen(["xdg-open", p_str])
+        else:
+            return False
         return True
     except Exception as e:
         print(f"Harici dosya açma hatası ({file_path}): {e}")

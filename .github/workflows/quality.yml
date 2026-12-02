@@ -1,0 +1,41 @@
+name: Kod kalitesi
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Test bağımlılıkları
+        run: pip install beautifulsoup4 cryptography pyflakes requests
+
+      - name: Sözdizimi ve statik analiz
+        run: |
+          python -m compileall -q akbim_api.py akbim_frontend limeobs_qt scripts packaging tests
+          pyflakes akbim_api.py akbim_frontend limeobs_qt scripts packaging tests
+
+      - name: Birim testleri
+        run: python -m unittest discover -s tests -v
+
+      - name: Windows başlatıcı sözdizimi
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          [void][scriptblock]::Create((Get-Content -Raw setup_windows.ps1))
