@@ -64,8 +64,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    // Telefondan QR ile bilgisayarda giriş: Google'ın hazır QR tarayıcısı (kamera izni gerektirmez)
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Telefondan QR ile bilgisayarda giriş: uygulamaya gömülü QR okuyucu (Google Play hizmetleri gerekmez)
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("org.jsoup:jsoup:1.18.3")
     // Yemek listesi PDF'inden metni konumlarıyla okumak için
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")

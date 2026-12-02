@@ -21,9 +21,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import androidx.activity.compose.rememberLauncherForActivityResult
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,15 +91,21 @@ fun BilgisayardaGirisDugmesi() {
     var mesaj by remember { mutableStateOf<String?>(null) }
     var gonderiliyor by remember { mutableStateOf(false) }
 
+    val tarayici = rememberLauncherForActivityResult(ScanContract()) { sonuc ->
+        val metin = sonuc.contents ?: return@rememberLauncherForActivityResult  // vazgeçildi
+        val c = BilgisayarGirisi.coz(metin)
+        if (c == null) mesaj = "Bu bir LimeOBS giriş kodu değil. Bilgisayardaki LimeOBS'ta \"Telefonla giriş yap\"a tıkla ve o kodu okut."
+        else okunan = c
+    }
+
     fun tara() {
-        val secenek = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-        GmsBarcodeScanning.getClient(ctx, secenek).startScan()
-            .addOnSuccessListener { kod ->
-                val c = BilgisayarGirisi.coz(kod.rawValue.orEmpty())
-                if (c == null) mesaj = "Bu bir LimeOBS giriş kodu değil. Bilgisayardaki LimeOBS'ta \"Telefonla giriş yap\"a tıkla ve o kodu okut."
-                else okunan = c
-            }
-            .addOnFailureListener { mesaj = "QR okuyucu açılamadı: ${it.message ?: "Google Play hizmetleri gerekli."}" }
+        tarayici.launch(
+            ScanOptions()
+                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt("Bilgisayardaki LimeOBS'un gösterdiği QR kodu okut")
+                .setBeepEnabled(false)
+                .setOrientationLocked(false)
+        )
     }
 
     OutlinedButton(onClick = { tara() }, modifier = Modifier.fillMaxWidth()) {
