@@ -30,8 +30,11 @@ Item {
         spacing: 14
 
         Text {
+            id: leadText
             visible: root.lead.length > 0
-            Layout.preferredWidth: 92
+            // Tarih aralıkları ("25 Ocak – 5 Şubat") sabit 92 px alana sığmayınca
+            // başlıkla üst üste biniyordu. Kısa etiketleri bozmayıp gerektiğinde genişle.
+            Layout.preferredWidth: Math.max(92, Math.min(160, implicitWidth))
             text: root.lead
             font.family: Theme.font
             font.pixelSize: Theme.fontSmall

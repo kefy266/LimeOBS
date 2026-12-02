@@ -57,6 +57,7 @@ telegram_bildirim.json
 telegram_gorulen.json
 masaustu.json
 masaustu_gorulen.json
+mobil_baglanti.json
 
 # Snap derleme çıktıları
 *.snap

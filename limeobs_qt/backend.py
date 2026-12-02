@@ -20,6 +20,7 @@ import akbim_api
 import api_bridge
 import ai_assistant
 import demo
+import qr_login
 import school_calendar
 import telegram_notify
 import updater
@@ -97,6 +98,7 @@ class Backend(QObject):
     _loginResult = Signal(bool, str)
     _qrReceived = Signal("QVariantMap")
     _qrFailed = Signal(str)
+    _remoteLogout = Signal()
 
     def __init__(self, root_dir):
         super().__init__()
@@ -109,10 +111,17 @@ class Backend(QObject):
         self._theme_mode = api_bridge.get_saved_theme() if api_bridge.get_saved_theme() in ("system", "light", "dark") else "system"
         self._conversation = ai_assistant.Conversation()
         self._qr = None          # etkin QR oturumu (qr_login.QrOturumu)
+        self._pending_device = None
+        self._linked_device = qr_login.kaydi_oku(self._root)
         self._qr_state = ""      # "", "bekliyor", "alindi", "suresi-doldu", "hata"
         self._qr_message = ""
         self._qrReceived.connect(self._on_qr_received)
         self._qrFailed.connect(self._on_qr_failed)
+        self._remoteLogout.connect(self._on_remote_logout)
+        self._device_checking = False
+        self._device_timer = QTimer(self)
+        self._device_timer.setInterval(2 * 60 * 1000)
+        self._device_timer.timeout.connect(self._check_device_session)
         # Telegram bildirimleri: uygulama açıkken 15 dakikada bir yeni kayıt kontrolü
         self._tg_timer = QTimer(self)
         self._tg_timer.setInterval(telegram_notify.CHECK_INTERVAL_MIN * 60 * 1000)
@@ -212,13 +221,18 @@ class Backend(QObject):
     @Slot()
     def startQrLogin(self):
         """Yeni bir QR gösterir ve telefonun bilgileri bırakmasını bekler (en çok 5 dakika)."""
-        import qr_login
         oturum = qr_login.QrOturumu(ai_assistant.proxy_url())
         self._qr = oturum
         self._set_qr("bekliyor")
 
         def worker():
             import time
+            try:
+                oturum.cihazi_kaydet()
+            except Exception:
+                if self._qr is oturum:
+                    self._qrFailed.emit("hata")
+                return
             hatalar = 0
             while self._qr is oturum:
                 if oturum.suresi_doldu:
@@ -238,6 +252,7 @@ class Backend(QObject):
                         return
                 if veri:
                     if self._qr is oturum:
+                        veri["_cihaz"] = oturum.cihaz_kaydi
                         self._qrReceived.emit(veri)
                     return
                 time.sleep(2)
@@ -250,6 +265,7 @@ class Backend(QObject):
 
     def _on_qr_received(self, veri):
         self._qr = None
+        self._pending_device = veri.pop("_cihaz", None)
         self._set_qr("alindi")
         # Telefonda zaten kayıtlı olan hesap: bilgisayarda da hatırlansın
         self.login(veri.get("okul", ""), veri.get("tc", ""), veri.get("sifre", ""), True)
@@ -283,6 +299,12 @@ class Backend(QObject):
         def worker():
             ok = False
             try:
+                if self._linked_device and qr_login.cihaz_durumu(self._linked_device):
+                    qr_login.kaydi_sil(self._root)
+                    self._linked_device = None
+                    api_bridge.clear_active_session(clear_saved_login=True)
+                    self._loginResult.emit(False, "Bu bilgisayardaki oturum telefondan kapatıldı.")
+                    return
                 akbim_api.load_session()
                 ok = api_bridge.ensure_valid_session()
             except Exception:
@@ -352,10 +374,18 @@ class Backend(QObject):
     def _on_login_result(self, ok, message):
         self._set_busy(False)
         if not ok:
+            self._pending_device = None
             if message:
                 self.loginFailed.emit(message)
             return
         self._logged_in = True
+        if self._pending_device:
+            self._linked_device = self._pending_device
+            self._pending_device = None
+            qr_login.kaydi_yaz(self._root, self._linked_device)
+        if self._linked_device:
+            self._device_timer.start()
+            QTimer.singleShot(5_000, self._check_device_session)
         self.loggedInChanged.emit()
         self.refresh("profile")
         self.refresh("home")
@@ -380,6 +410,12 @@ class Backend(QObject):
             self.loggedInChanged.emit()
             return
         self._desk_timer.stop()
+        self._device_timer.stop()
+        linked_device = self._linked_device
+        self._linked_device = None
+        qr_login.kaydi_sil(self._root)
+        if linked_device:
+            threading.Thread(target=lambda: self._close_device_quietly(linked_device), daemon=True).start()
         try:
             (self._root / "masaustu_gorulen.json").unlink(missing_ok=True)
         except OSError:
@@ -395,6 +431,38 @@ class Backend(QObject):
         self._logged_in = False
         self.profileChanged.emit()
         self.loggedInChanged.emit()
+
+    def _check_device_session(self):
+        if self._device_checking or not self._linked_device:
+            return
+        self._device_checking = True
+        kayit = dict(self._linked_device)
+
+        def worker():
+            try:
+                if qr_login.cihaz_durumu(kayit):
+                    self._remoteLogout.emit()
+            except Exception:
+                pass
+            finally:
+                self._device_checking = False
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    @staticmethod
+    def _close_device_quietly(kayit):
+        try:
+            qr_login.cihazi_kapat(kayit)
+        except Exception:
+            pass
+
+    def _on_remote_logout(self):
+        if not self._linked_device:
+            return
+        self._linked_device = None  # logout() uzaktaki zaten kapalı kanala tekrar istek atmasın
+        qr_login.kaydi_sil(self._root)
+        self.toast.emit("Bu bilgisayardaki oturum telefondan kapatıldı.")
+        self.logout()
 
     # ------------------------------------------------------------------ Telegram bildirimleri
 

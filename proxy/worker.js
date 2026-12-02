@@ -172,8 +172,15 @@ async function solve(request, env) {
 // anahtarla AES-256-GCM ile şifreleyip buraya bırakır, bilgisayar alır. Anahtar QR'dan çıkmaz: burada yalnızca
 // çözülemeyen şifreli veri durur; bir kez okununca ya da en geç 5 dakikada silinir.
 const PAIR_ID = /^[A-Za-z0-9_-]{22,64}$/;
+const DEVICE_SECRET = /^[A-Za-z0-9_-]{43}$/;
 const PAIR_TTL_MS = 5 * 60 * 1000;
+const DEVICE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 const PAIR_MAX = 4096;
+
+async function secretHash(secret) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 export class Eslesme {
   constructor(state) {
@@ -182,6 +189,36 @@ export class Eslesme {
 
   async fetch(request) {
     const storage = this.state.storage;
+    const { pathname } = new URL(request.url);
+    if (pathname === "/device") {
+      const secret = request.headers.get("X-Device-Secret") || "";
+      if (!DEVICE_SECRET.test(secret)) return error(401, "bad_secret");
+      const hash = await secretHash(secret);
+      const saved = await storage.get("device_secret");
+      if (request.method === "PUT") {
+        if (saved && saved !== hash) return error(403, "forbidden");
+        if (!saved) {
+          const body = await request.json();
+          await storage.put({
+            device_secret: hash,
+            device_name: String(body.name || "LimeOBS bilgisayar").slice(0, 80),
+            revoked: false,
+          });
+        }
+        await storage.setAlarm(Date.now() + DEVICE_TTL_MS);
+        return Response.json({ revoked: Boolean(await storage.get("revoked")) });
+      }
+      if (!saved) return error(404, "not_found");
+      if (saved !== hash) return error(403, "forbidden");
+      if (request.method === "DELETE") {
+        await storage.put("revoked", true);
+        await storage.setAlarm(Date.now() + DEVICE_TTL_MS);
+      }
+      return Response.json({
+        revoked: Boolean(await storage.get("revoked")),
+        name: (await storage.get("device_name")) || "",
+      });
+    }
     if (request.method === "PUT") {
       if (await storage.get("c")) return new Response(null, { status: 409 });
       const { c } = await request.json();
@@ -221,11 +258,39 @@ async function pair(request, env, id) {
   return stub.fetch("https://eslesme/", { method: "PUT", body: JSON.stringify({ c: body.c }) });
 }
 
+async function device(request, env, id) {
+  if (!PAIR_ID.test(id)) return error(400, "bad_id");
+  if (!["PUT", "GET", "DELETE"].includes(request.method)) return error(405, "method_not_allowed");
+  const secret = request.headers.get("X-Device-Secret") || "";
+  if (!DEVICE_SECRET.test(secret)) return error(401, "bad_secret");
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const { success } = await env.PAIR_LIMITER.limit({ key: ip });
+  if (!success) return error(429, "rate_limited");
+  let body;
+  if (request.method === "PUT") {
+    const raw = await request.text();
+    if (raw.length > 512) return error(413, "too_large");
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return error(400, "bad_json");
+    }
+    if (typeof body.name !== "string" || !body.name.trim()) return error(400, "bad_name");
+  }
+  const stub = env.ESLESME.get(env.ESLESME.idFromName(`device:${id}`));
+  return stub.fetch("https://eslesme/device", {
+    method: request.method,
+    headers: { "X-Device-Secret": secret },
+    ...(body ? { body: JSON.stringify({ name: body.name.trim().slice(0, 80) }) } : {}),
+  });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === "/health") return new Response("ok");
     if (pathname.startsWith("/v1/pair/")) return pair(request, env, pathname.slice("/v1/pair/".length));
+    if (pathname.startsWith("/v1/device/")) return device(request, env, pathname.slice("/v1/device/".length));
     if (pathname === "/v1/solve") {
       if (request.method !== "POST") return error(405, "method_not_allowed");
       const ip = request.headers.get("CF-Connecting-IP") || "unknown";
