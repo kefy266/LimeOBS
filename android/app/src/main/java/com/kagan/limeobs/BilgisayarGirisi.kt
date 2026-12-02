@@ -1,5 +1,6 @@
 package com.kagan.limeobs
 
+import android.net.Uri
 import android.util.Base64
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
@@ -61,8 +62,8 @@ data class EslesmeKodu(
 
 object BilgisayarGirisi {
     private const val SUNUCU = "https://lime.kaganefe.com"
-    private val KALIP1 = Regex("""^${Regex.escape(SUNUCU)}/eslestir#1\.([A-Za-z0-9_-]{22,64})\.([A-Za-z0-9_-]{43})$""")
-    private val KALIP2 = Regex("""^${Regex.escape(SUNUCU)}/eslestir#2\.([A-Za-z0-9_-]{22,64})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22,64})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{2,160})$""")
+    private val KIMLIK = Regex("""^[A-Za-z0-9_-]{22,64}$""")
+    private val ANAHTAR = Regex("""^[A-Za-z0-9_-]{43}$""")
     private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     private const val B64 = Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
     var cihazSurumu by mutableStateOf(0)
@@ -74,21 +75,29 @@ object BilgisayarGirisi {
 
     /** QR geçerli bir LimeOBS giriş koduysa (kimlik, anahtar); değilse null. Yalnızca LimeOBS sunucusu kabul edilir. */
     fun coz(metin: String): EslesmeKodu? {
-        val temiz = metin.trim()
-        KALIP2.matchEntire(temiz)?.let { m ->
-            val anahtar = runCatching { Base64.decode(m.groupValues[2], B64) }.getOrNull() ?: return null
-            val ad = runCatching { String(Base64.decode(m.groupValues[5], B64), Charsets.UTF_8) }.getOrNull()
+        val uri = runCatching { Uri.parse(metin.trim()) }.getOrNull() ?: return null
+        if (uri.scheme != "https" || uri.host != "lime.kaganefe.com" || uri.path?.trimEnd('/') != "/eslestir")
+            return null
+        val parcalar = uri.fragment?.split(".") ?: return null
+        if (parcalar.size == 6 && parcalar[0] == "2" &&
+            KIMLIK.matches(parcalar[1]) && ANAHTAR.matches(parcalar[2]) &&
+            KIMLIK.matches(parcalar[3]) && ANAHTAR.matches(parcalar[4])) {
+            val anahtar = runCatching { Base64.decode(parcalar[2], B64) }.getOrNull() ?: return null
+            val ad = runCatching { String(Base64.decode(parcalar[5], B64), Charsets.UTF_8) }.getOrNull()
                 ?.trim()?.take(80).orEmpty()
             if (anahtar.size != 32 || ad.isBlank()) return null
             return EslesmeKodu(
-                m.groupValues[1],
+                parcalar[1],
                 anahtar,
-                BagliBilgisayar(m.groupValues[3], m.groupValues[4], ad),
+                BagliBilgisayar(parcalar[3], parcalar[4], ad),
             )
         }
-        val m = KALIP1.matchEntire(temiz) ?: return null
-        val anahtar = runCatching { Base64.decode(m.groupValues[2], B64) }.getOrNull() ?: return null
-        return if (anahtar.size == 32) EslesmeKodu(m.groupValues[1], anahtar) else null
+        if (parcalar.size == 3 && parcalar[0] == "1" &&
+            KIMLIK.matches(parcalar[1]) && ANAHTAR.matches(parcalar[2])) {
+            val anahtar = runCatching { Base64.decode(parcalar[2], B64) }.getOrNull() ?: return null
+            return if (anahtar.size == 32) EslesmeKodu(parcalar[1], anahtar) else null
+        }
+        return null
     }
 
     /** null: gönderildi; aksi halde hata mesajı */
@@ -311,4 +320,62 @@ fun BagliBilgisayarlar() {
             confirmButton = { TextButton(onClick = { mesaj = null }) { Text("Tamam") } },
         )
     }
+}
+
+/** Başka bir QR okuyucunun açtığı LimeOBS bağlantısını uygulama içinde onaylatır. */
+@Composable
+fun HariciBilgisayarGirisi(metin: String, kapat: () -> Unit) {
+    val ctx = LocalContext.current
+    val obs = remember { Obs.al(ctx) }
+    val kapsam = rememberCoroutineScope()
+    val kod = remember(metin) { BilgisayarGirisi.coz(metin) }
+    var gonderiliyor by remember { mutableStateOf(false) }
+    var sonuc by remember { mutableStateOf<String?>(null) }
+
+    if (sonuc != null) {
+        AlertDialog(
+            onDismissRequest = kapat,
+            text = { Text(sonuc!!) },
+            confirmButton = { TextButton(onClick = kapat) { Text("Tamam") } },
+        )
+        return
+    }
+    AlertDialog(
+        onDismissRequest = { if (!gonderiliyor) kapat() },
+        title = { Text(if (kod == null) "Geçersiz QR kodu" else "Bilgisayarda giriş yapılsın mı?") },
+        text = {
+            Text(
+                if (kod == null) "Bu bağlantı geçerli bir LimeOBS bilgisayar giriş kodu değil."
+                else "Bu hesabın bilgileri kodun oluşturulduğu bilgisayardaki LimeOBS'a uçtan uca şifreli gönderilecek."
+            )
+        },
+        confirmButton = {
+            if (kod == null) {
+                TextButton(onClick = kapat) { Text("Kapat") }
+            } else {
+                TextButton(enabled = !gonderiliyor, onClick = {
+                    val bilgi = obs.bilgisayarIcinGiris()
+                    if (bilgi == null) {
+                        sonuc = "Bu telefonda kayıtlı giriş bilgisi yok. Önce LimeOBS hesabına giriş yap."
+                        return@TextButton
+                    }
+                    gonderiliyor = true
+                    kapsam.launch {
+                        val hata = BilgisayarGirisi.gonder(kod, bilgi.first, bilgi.second, bilgi.third)
+                        gonderiliyor = false
+                        if (hata == null) kod.bilgisayar?.let {
+                            Kasa(ctx).bilgisayarEkle(it)
+                            BilgisayarGirisi.cihazListesiDegisti()
+                        }
+                        sonuc = hata ?: "Gönderildi. Bilgisayardaki LimeOBS birkaç saniye içinde giriş yapacak."
+                    }
+                }) {
+                    if (gonderiliyor) CircularProgressIndicator(Modifier.width(20.dp)) else Text("Giriş yap")
+                }
+            }
+        },
+        dismissButton = {
+            if (kod != null) TextButton(enabled = !gonderiliyor, onClick = kapat) { Text("Vazgeç") }
+        },
+    )
 }

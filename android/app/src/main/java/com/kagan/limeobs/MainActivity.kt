@@ -1,6 +1,7 @@
 package com.kagan.limeobs
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -64,12 +65,15 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val eslesmeLinki = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         BildirimIscisi.kanalOlustur(this)
         DersHatirlatici.kanalOlustur(this)
         TemaAyari.yukle(this)
+        eslesmeLinki.value = intent?.dataString
         val obs = Obs.al(this)
         setContent {
             LimeTema {
@@ -101,10 +105,19 @@ class MainActivity : ComponentActivity() {
                         androidx.compose.animation.AnimatedVisibility(
                             acilis, enter = fadeIn(), exit = fadeOut(androidx.compose.animation.core.tween(400)),
                         ) { AcilisAnimasyonu() }
+                        eslesmeLinki.value?.let { link ->
+                            HariciBilgisayarGirisi(link) { eslesmeLinki.value = null }
+                        }
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        eslesmeLinki.value = intent.dataString
     }
 }
 
