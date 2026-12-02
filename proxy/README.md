@@ -21,6 +21,10 @@ workers.dev adresi bazı Güvenli İnternet profillerinde engelli olduğu için 
 
 Test: `curl https://limeobs-ai.<hesap>.workers.dev/health` → `ok`
 
+QR eşleştirmesi `/v1/pair/<kimlik>` üzerinden tek kullanımlık şifreli giriş verisini taşır.
+`/v1/device/<kimlik>` ise yalnızca rastgele cihaz anahtarını bilen telefon ve bilgisayar arasında
+oturum kapatma bayrağını iletir; OBS kimlik bilgileri bu kanala gönderilmez.
+
 ## Tanıtım sitesi
 
 Aynı Worker `website/` klasörünü de sunar: https://lime.kaganefe.com → site, `/v1/chat` ve `/health` → asistan.

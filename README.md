@@ -33,6 +33,14 @@ python3 -m venv venv
 ./venv/bin/python limeobs_qt/main.py
 ```
 
+Windows'ta kaynak kodu hazır sanal ortamla çalıştırmak için:
+
+```bat
+setup_windows.bat
+```
+
+Betik Python 3.10+ sürümünü kullanır; bağımlılıkları yalnızca `requirements.txt` değiştiğinde günceller.
+
 Uygulama menüsüne ve KRunner'a eklemek için (Linux):
 
 ```bash
@@ -51,13 +59,13 @@ Tüm platformlar tek bir PyInstaller tanımıyla derlenir:
 ```
 
 * **Linux AppImage:** `./build_appimage.sh` → `dist_appimage/LimeOBS-x86_64.AppImage`
-* **macOS .app / .dmg** ve **Windows taşınabilir .zip:** GitHub Actions ("Derleme" iş akışı, `v*` etiketiyle).
+* **Windows taşınabilir .zip:** GitHub Actions ("Derleme" iş akışı, `v*` etiketiyle).
 * Eski GTK4 sürümü `gtk-legacy` dalında ve `gtk-final` etiketinde saklanır.
 
 ---
 
 ## 🔒 Gizlilik ve Güvenlik
-* **Açık metin şifre saklanmaz:** kimlik bilgileri işletim sisteminin anahtar zincirinde (Linux Secret Service, macOS Keychain, Windows Credential Locker) tutulur.
+* **Açık metin şifre saklanmaz:** kimlik bilgileri işletim sisteminin anahtar zincirinde (Linux Secret Service veya Windows Credential Locker) tutulur.
 * OBS istekleri doğrudan okulunun OBS sunucusuna HTTPS ile gider.
 * **Asistan:** yalnızca asistana soru sorduğunda; soru ve ondan hesaplanan özet (ödev başlıkları, sınav puanları, ders programı) LimeOBS aracı sunucusu (`lime.kaganefe.com`) üzerinden Groq'a gönderilir. Kimlik bilgileri gönderilmez.
 * Resmî tatil listesi `date.nager.at` adresinden alınır (kişisel veri içermez).

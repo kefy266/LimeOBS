@@ -77,7 +77,7 @@ def fmt_date(d):
 
 def login():
     akbim_api.BASEURL = (os.environ.get("OBS_BASE_URL") or api_bridge.get_saved_base_url()).rstrip("/")
-    akbim_api.COOKIE_FILE = str(ROOT / "akbim_session.pkl")
+    akbim_api.COOKIE_FILE = str(ROOT / "akbim_session.json")
     tc, password = os.environ.get("OBS_TC"), os.environ.get("OBS_PASSWORD")
     if not tc or not password:
         if api_bridge.ensure_valid_session():  # yerelde kayıtlı oturum/anahtarlık

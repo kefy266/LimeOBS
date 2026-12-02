@@ -9,6 +9,7 @@ Rectangle {
     property string current: "home"
     signal navigate(string page)
     signal collapse()
+    signal paletteRequested()
 
     readonly property var items: [
         { page: "home", icon: "home", label: qsTr("Ana Sayfa") },
@@ -88,6 +89,7 @@ Rectangle {
                 font.weight: Font.DemiBold
                 color: Theme.text
             }
+            IconButton { iconName: "search"; tip: qsTr("Komut paleti (Ctrl+K)"); onClicked: root.paletteRequested() }
             IconButton { iconName: "sidebar"; tip: qsTr("Kenar çubuğunu gizle"); onClicked: root.collapse() }
         }
 

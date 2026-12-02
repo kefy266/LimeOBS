@@ -11,18 +11,21 @@ from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
 from PySide6.QtQuick import QQuickImageProvider
 from PySide6.QtSvg import QSvgRenderer
 
+QT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(QT_DIR))
+from platform_paths import data_dir  # noqa: E402
+
 if getattr(sys, "frozen", False):
     BUNDLE_DIR = Path(sys._MEIPASS)
-    DATA_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "limeobs"
 else:
     BUNDLE_DIR = Path(__file__).resolve().parent.parent
-    DATA_DIR = BUNDLE_DIR
+DATA_DIR = data_dir(BUNDLE_DIR)
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 sys.path[:0] = [str(BUNDLE_DIR), str(BUNDLE_DIR / "akbim_frontend")]
 
 import akbim_api  # noqa: E402
 
-akbim_api.COOKIE_FILE = str(DATA_DIR / "akbim_session.pkl")
+akbim_api.COOKIE_FILE = str(DATA_DIR / "akbim_session.json")
 
 QT_DIR = BUNDLE_DIR / "limeobs_qt"
 sys.path.insert(0, str(QT_DIR))

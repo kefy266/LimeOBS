@@ -1,54 +1,74 @@
 <#
 .SYNOPSIS
-    LimeOBS - Windows PowerShell Başlatıcı (Download and Go)
+    LimeOBS Windows başlatıcısı.
 .DESCRIPTION
-    Bağımsız LimeOBS.exe varsa doğrudan başlatır (hiçbir Python veya kütüphane gerektirmez).
-    Kaynak koddan çalıştırma durumunda ortamı kontrol eder.
+    Önce taşınabilir paketi açar. Kaynak kod kullanılıyorsa Python 3.10+ ile
+    projeye özel bir sanal ortam kurar ve PySide6 uygulamasını başlatır.
 #>
 
+$ErrorActionPreference = "Stop"
 $OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
-Write-Host "======================================================================" -ForegroundColor Cyan
-Write-Host " 🍋 LimeOBS Windows PowerShell Başlatıcı" -ForegroundColor Green
-Write-Host "======================================================================" -ForegroundColor Cyan
-Write-Host ""
 
-$PSScriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+Write-Host "======================================================================" -ForegroundColor Cyan
+Write-Host " LimeOBS Windows Başlatıcısı" -ForegroundColor Green
+Write-Host "======================================================================" -ForegroundColor Cyan
 
-# 1. Bağımsız Hazır EXE Kontrolü
 $exePaths = @(
-    Join-Path $PSScriptRoot "dist\LimeOBS\LimeOBS.exe",
-    Join-Path $PSScriptRoot "LimeOBS\LimeOBS.exe",
-    Join-Path $PSScriptRoot "LimeOBS.exe"
+    (Join-Path $PSScriptRoot "dist\LimeOBS\LimeOBS.exe"),
+    (Join-Path $PSScriptRoot "LimeOBS\LimeOBS.exe"),
+    (Join-Path $PSScriptRoot "LimeOBS.exe")
 )
-
 foreach ($exe in $exePaths) {
     if (Test-Path $exe) {
-        Write-Host "[✓] Bağımsız LimeOBS.exe bulundu: $exe" -ForegroundColor Green
-        Write-Host "[✓] Başlatılıyor (Sıfır bağımlılık / Portable)..." -ForegroundColor Cyan
+        Write-Host "[OK] Taşınabilir LimeOBS bulundu, başlatılıyor." -ForegroundColor Green
         Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe)
         exit 0
     }
 }
 
-# 2. MSYS2 UCRT64 Python Kontrolü
-$msysPython = "C:\msys64\ucrt64\bin\python.exe"
-if (Test-Path $msysPython) {
-    Write-Host "[✓] MSYS2 UCRT64 Python tespit edildi. Başlatılıyor..." -ForegroundColor Green
-    $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
-    Start-Process -FilePath $msysPython -ArgumentList "akbim_qt/main.py" -WorkingDirectory $PSScriptRoot
-    exit 0
+if (-not (Test-Path (Join-Path $PSScriptRoot "limeobs_qt\main.py"))) {
+    throw "limeobs_qt\main.py bulunamadı. Arşivi eksiksiz çıkardığınızdan emin olun."
 }
 
-# 3. Sistem Python Kontrolü
-try {
-    $pythonVersion = & python --version 2>&1
-    Write-Host "[✓] Sistem Python bulundu: $pythonVersion" -ForegroundColor Green
-    & python -m pip install PyQt6 requests beautifulsoup4 pillow pypdf --quiet
-    Start-Process -FilePath "python" -ArgumentList "akbim_qt/main.py" -WorkingDirectory $PSScriptRoot
-    exit 0
-} catch {
-    Write-Host "[HATA] Ne bağımsız LimeOBS.exe ne de Python bulunabildi!" -ForegroundColor Red
-    Write-Host "Lütfen 'LimeOBS_Windows_Portable.zip' arşivini bir klasöre çıkartıp içindeki 'LimeOBS.exe'ye çift tıklayın." -ForegroundColor Yellow
-    pause
-    exit 1
+if (Get-Command py -ErrorAction SilentlyContinue) {
+    $python = "py"
+    $pythonArgs = @("-3")
+} elseif (Get-Command python -ErrorAction SilentlyContinue) {
+    $python = "python"
+    $pythonArgs = @()
+} else {
+    throw "Python bulunamadı. Python 3.10 veya üstünü https://python.org adresinden kurun."
 }
+
+& $python @pythonArgs -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"
+if ($LASTEXITCODE -ne 0) {
+    throw "LimeOBS için Python 3.10 veya üstü gerekli."
+}
+
+$venv = Join-Path $PSScriptRoot ".venv-windows"
+$venvPython = Join-Path $venv "Scripts\python.exe"
+$venvPythonw = Join-Path $venv "Scripts\pythonw.exe"
+if (-not (Test-Path $venvPython)) {
+    Write-Host "[1/3] Sanal ortam oluşturuluyor..."
+    & $python @pythonArgs -m venv $venv
+    if ($LASTEXITCODE -ne 0) { throw "Sanal ortam oluşturulamadı." }
+}
+
+$requirements = Join-Path $PSScriptRoot "requirements.txt"
+$stamp = Join-Path $venv ".requirements.sha256"
+$requirementsHash = (Get-FileHash $requirements -Algorithm SHA256).Hash
+$installedHash = if (Test-Path $stamp) { (Get-Content $stamp -Raw).Trim() } else { "" }
+if ($installedHash -ne $requirementsHash) {
+    Write-Host "[2/3] Bağımlılıklar kuruluyor..."
+    & $venvPython -m pip install --disable-pip-version-check -r $requirements
+    if ($LASTEXITCODE -ne 0) { throw "Python bağımlılıkları kurulamadı." }
+    Set-Content -Path $stamp -Value $requirementsHash -Encoding ASCII
+} else {
+    Write-Host "[2/3] Bağımlılıklar güncel."
+}
+
+Write-Host "[3/3] LimeOBS başlatılıyor..." -ForegroundColor Green
+$main = Join-Path $PSScriptRoot "limeobs_qt\main.py"
+Start-Process -FilePath $venvPythonw `
+    -ArgumentList @("`"$main`"") `
+    -WorkingDirectory $PSScriptRoot

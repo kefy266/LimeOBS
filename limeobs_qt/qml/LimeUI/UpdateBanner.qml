@@ -44,7 +44,7 @@ Rectangle {
         }
         Text {
             Layout.fillWidth: true
-            text: root.busy ? qsTr("İndiriliyor… %%1").arg(Math.round(App.updateProgress * 100))
+            text: root.busy ? qsTr("İndiriliyor… %1%").arg(Math.round(App.updateProgress * 100))
                             : qsTr("Şu an %1 kullanıyorsun. Güncelleyince LimeOBS kendini yeniden başlatır.").arg(App.appVersion)
             wrapMode: Text.WordWrap
             font.family: Theme.font

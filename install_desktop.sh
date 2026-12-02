@@ -37,18 +37,18 @@ if command -v magick >/dev/null; then
 elif command -v convert >/dev/null; then
     RESIZE=(convert)
 else
-    echo "HATA: İkonları boyutlandırmak için ImageMagick (magick/convert) gerekli." >&2
-    exit 1
+    RESIZE=()
+    echo "Bilgi: ImageMagick bulunamadı; masaüstü ortamı kaynak ikonu ölçekleyecek."
 fi
 
 echo "=== Başlatıcı ==="
 mkdir -p "$BIN_DIR" "$APPS_DIR"
 cat << EOF > "$BIN_DIR/limeobs"
 #!/usr/bin/env bash
-if [ -x "$PROJECT_DIR/venv/bin/python" ] && [ -f "$PROJECT_DIR/limeobs_qt/main.py" ]; then
-    exec "$PROJECT_DIR/venv/bin/python" "$PROJECT_DIR/limeobs_qt/main.py" "\$@"
-elif [ -x "$APPIMAGE" ]; then
+if [ -x "$APPIMAGE" ]; then
     exec "$APPIMAGE" "\$@"
+elif [ -x "$PROJECT_DIR/venv/bin/python" ] && [ -f "$PROJECT_DIR/limeobs_qt/main.py" ]; then
+    exec "$PROJECT_DIR/venv/bin/python" "$PROJECT_DIR/limeobs_qt/main.py" "\$@"
 fi
 echo "LimeOBS bulunamadı: $PROJECT_DIR" >&2
 exit 1
@@ -59,7 +59,11 @@ echo "=== İkonlar (hicolor) ==="
 for size in $SIZES; do
     dir="$ICON_ROOT/${size}x${size}/apps"
     mkdir -p "$dir"
-    "${RESIZE[@]}" "$ICON_SRC" -background none -resize "${size}x${size}" "$dir/$APP_ID.png"
+    if [ "${#RESIZE[@]}" -gt 0 ]; then
+        "${RESIZE[@]}" "$ICON_SRC" -background none -resize "${size}x${size}" "$dir/$APP_ID.png"
+    else
+        cp "$ICON_SRC" "$dir/$APP_ID.png"
+    fi
 done
 
 echo "=== Masaüstü dosyası (uygulama menüsü + KRunner) ==="
@@ -70,8 +74,8 @@ Type=Application
 Name=LimeOBS
 GenericName=Öğrenci Bilgi Sistemi
 Comment=Ödevler, sınavlar, ders programı ve yapay zekâ asistanı
-Exec=$BIN_DIR/limeobs
-TryExec=$BIN_DIR/limeobs
+Exec="$BIN_DIR/limeobs"
+TryExec="$BIN_DIR/limeobs"
 Icon=$APP_ID
 Terminal=false
 Categories=Education;

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.kagan.limeobs</id>
+  <name>LimeOBS</name>
+  <summary>Akbim OBS kullanan öğrenciler için masaüstü istemcisi</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <description>
+    <p>
+      LimeOBS; ders programı, ödevler, sınavlar, devamsızlık, mesajlar ve
+      yemek listesini Windows ve Linux masaüstünde bir araya getirir.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.kagan.limeobs.desktop</launchable>
+  <url type="homepage">https://lime.kaganefe.com</url>
+  <url type="bugtracker">https://github.com/kefy266/LimeOBS/issues</url>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>limeobs-bin</binary>
+  </provides>
+</component>

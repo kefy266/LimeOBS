@@ -1,6 +1,6 @@
 """
 LimeOBS Güvenlik & Kriptografi Modülü
-Tüm işletim sistemlerinde (Windows, Linux, macOS) kimlik bilgilerini (TC, şifre vb.)
+Windows ve Linux sistemlerinde kimlik bilgilerini (TC, şifre vb.)
 asla düz metin (plaintext) olarak saklamaz.
 
 Güvenlik Mimarisi:
@@ -11,10 +11,7 @@ Güvenlik Mimarisi:
    - Öncelikli: GNOME Keyring / FreeDesktop Secret Service (keyring kütüphanesi).
    - Dosya Kasası: Linux yerel '/etc/machine-id' ve '$USER' sistem kimliğinden
      100.000 iterasyonlu PBKDF2 (HMAC-SHA256) ile türetilen donanım kilidi.
-3. macOS:
-   - Öncelikli: Apple Keychain (keyring kütüphanesi).
-   - Dosya Kasası: Donanım UUID + '$USER' PBKDF2 donanım kilidi.
-4. Tüm Platformlar:
+3. Tüm Platformlar:
    - HMAC-SHA256 kriptografik kurcalama (tamper) ve bütünlük kontrolü.
    - Bilgiler dışarıdan değiştirilirse otomatik tespit edilir ve geçersiz kılınır.
 """
@@ -27,7 +24,7 @@ import hashlib
 import hmac
 from typing import Optional, Dict, Any
 
-# İsteğe bağlı sistem anahtarlık motoru (GNOME Keyring / macOS Keychain)
+# İsteğe bağlı sistem anahtarlık motoru (GNOME Keyring / Windows Credential Locker)
 try:
     import keyring
 except ImportError:
@@ -49,7 +46,7 @@ if sys.platform == "win32":
 
 
 def _get_system_machine_id() -> str:
-    """Linux ve macOS için donanıma özgü benzersiz sistem kimliğini (machine-id) okur."""
+    """Linux için donanıma özgü benzersiz sistem kimliğini (machine-id) okur."""
     if sys.platform.startswith("linux"):
         for p in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
             try:
@@ -60,18 +57,6 @@ def _get_system_machine_id() -> str:
                             return val
             except Exception:
                 pass
-    elif sys.platform == "darwin":
-        try:
-            import subprocess
-            out = subprocess.check_output(
-                ["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"],
-                stderr=subprocess.DEVNULL
-            ).decode("utf-8")
-            for line in out.splitlines():
-                if "IOPlatformUUID" in line:
-                    return line.split("=")[-1].strip().strip('"')
-        except Exception:
-            pass
     return ""
 
 
@@ -191,7 +176,7 @@ def encrypt_string(data: str, key: Optional[bytes] = None) -> str:
         except Exception as e:
             print(f"[Güvenlik] DPAPI hatası, fallback uygulanıyor: {e}")
 
-    # 2. Linux / macOS / Fallback: 100.000 iterasyonlu PBKDF2 + AES benzeri keystream PRF
+    # 2. Linux / Fallback: 100.000 iterasyonlu PBKDF2 + AES benzeri keystream PRF
     key = key or _get_device_secret()
     nonce = os.urandom(16)
     keystream = hashlib.pbkdf2_hmac('sha256', key, nonce, 100000, len(raw))
@@ -247,7 +232,7 @@ def generate_vault_payload(creds_dict: Dict[str, Any]) -> Dict[str, Any]:
     """
     serialized = json.dumps(creds_dict, ensure_ascii=False)
 
-    # Sistem anahtarlığı (GNOME Keyring / KWallet / macOS Keychain / Windows Credential Manager)
+    # Sistem anahtarlığı (GNOME Keyring / KWallet / Windows Credential Manager)
     # kullanılabiliyorsa bilgiler YALNIZCA orada tutulur. Dosya kasasının anahtarı makineden
     # türetildiği için herkesin okuyabildiği bilgilerle çözülebilir; sadece yedek yöntemdir.
     if keyring is not None:
@@ -284,10 +269,10 @@ def generate_vault_payload(creds_dict: Dict[str, Any]) -> Dict[str, Any]:
 def unpack_vault_payload(vault_dict: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """
     Kriptografik kasayı açar:
-    1. Sistem anahtarlığı (GNOME Keyring / macOS Keychain) kontrol edilir.
+    1. Sistem anahtarlığı (GNOME Keyring / Windows Credential Manager) kontrol edilir.
     2. Dosyadaki HMAC-SHA256 bütünlüğü doğrulanır ve şifre çözülür.
     """
-    # 1. Linux GNOME Keyring / macOS Keychain kontrolü
+    # 1. Sistem anahtarlığı kontrolü
     if keyring is not None:
         try:
             saved = keyring.get_password(KEYRING_SERVICE, KEYRING_USER)

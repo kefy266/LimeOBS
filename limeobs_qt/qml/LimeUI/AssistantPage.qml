@@ -152,10 +152,21 @@ Item {
             clip: true
             bottomMargin: 16
             onCountChanged: positionViewAtEnd()
-            delegate: ChatMessage {
-                width: Math.min(chat.width - 48, Theme.contentWidth - 50)
-                x: (chat.width - width) / 2
-                onTextChanged: chat.positionViewAtEnd()
+            delegate: Item {
+                required property string role
+                required property string text
+                required property bool failed
+                width: ListView.view ? ListView.view.width : 0
+                height: message.implicitHeight
+                onTextChanged: if (ListView.view) ListView.view.positionViewAtEnd()
+                ChatMessage {
+                    id: message
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(parent.width - 48, Theme.contentWidth - 50)
+                    role: parent.role
+                    text: parent.text
+                    failed: parent.failed
+                }
             }
         }
 

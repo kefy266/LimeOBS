@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.kagan.limeobs",
+      "sha256_cert_fingerprints": [
+        "EB:80:82:79:AF:B7:71:5A:75:76:F3:2B:9C:5F:BC:39:F2:72:1D:01:41:10:FD:56:A7:3A:0C:8F:8C:A5:32:78"
+      ]
+    }
+  }
+]

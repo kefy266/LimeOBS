@@ -1,16 +1,28 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APPDIR="/tmp/LimeOBS.AppDir"
+cd "$PROJECT_DIR"
+APPDIR="$PROJECT_DIR/build-appimage/LimeOBS.AppDir"
 OUT_DIR="$PROJECT_DIR/dist_appimage"
 ICON_SRC="$PROJECT_DIR/akbim_frontend/app_icon.png"
 IM="$(command -v magick || command -v convert)"
+APPIMAGETOOL="$PROJECT_DIR/tools/squashfs-root/AppRun"
+
+if [ -z "$IM" ]; then
+    echo "HATA: ImageMagick (magick veya convert) bulunamadı." >&2
+    exit 1
+fi
+if [ ! -x "$APPIMAGETOOL" ]; then
+    echo "HATA: appimagetool bulunamadı: $APPIMAGETOOL" >&2
+    exit 1
+fi
 
 echo "=== 1. Temizlik ve Dizin Yapısı Hazırlığı ==="
-rm -rf "$APPDIR" build dist
+rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin"
 mkdir -p "$APPDIR/usr/share/applications"
+mkdir -p "$APPDIR/usr/share/metainfo"
 mkdir -p "$OUT_DIR"
 
 # Standart hicolor ikon boyutlarını oluşturalım
@@ -46,6 +58,7 @@ StartupWMClass=com.kagan.limeobs
 DESKTOP
 cp "$APPDIR/limeobs.desktop" "$APPDIR/usr/share/applications/limeobs.desktop"
 cp "$APPDIR/limeobs.desktop" "$APPDIR/usr/share/applications/com.kagan.limeobs.desktop"
+cp "$PROJECT_DIR/packaging/linux/com.kagan.limeobs.metainfo.xml" "$APPDIR/usr/share/metainfo/"
 
 # AppRun
 cat << 'APPRUN' > "$APPDIR/AppRun"
@@ -60,7 +73,7 @@ APPRUN
 chmod +x "$APPDIR/AppRun"
 
 echo "=== 4. AppImage Oluşturma ==="
-ARCH=x86_64 "$PROJECT_DIR/tools/squashfs-root/AppRun" "$APPDIR" "$OUT_DIR/LimeOBS-x86_64.AppImage"
+ARCH=x86_64 "$APPIMAGETOOL" "$APPDIR" "$OUT_DIR/LimeOBS-x86_64.AppImage"
 
 chmod +x "$OUT_DIR/LimeOBS-x86_64.AppImage"
 
@@ -70,4 +83,3 @@ if [ -z "$CI" ]; then
 fi
 
 echo "=== BAŞARILI: $OUT_DIR/LimeOBS-x86_64.AppImage oluşturuldu ==="
-
