@@ -113,6 +113,15 @@ Rectangle {
             enabled: !App.busy && school.text.trim().length > 3 && tc.text.length > 0 && password.text.length > 0
             onClicked: { root.error = ""; App.login(school.text, tc.text, password.text, remember.checked) }
         }
+        // Telefonda giriş yapılmış LimeOBS ile QR okutarak giriş
+        OButton {
+            Layout.fillWidth: true
+            implicitHeight: 44
+            text: qsTr("Telefonla giriş yap (QR kod)")
+            iconName: "smartphone"
+            visible: !App.busy
+            onClicked: { root.error = ""; App.startQrLogin(); qrPopup.open() }
+        }
         // Okul hesabı olmayanlar için uydurma verilerle örnek hesap
         Text {
             id: demoLink
@@ -130,6 +139,101 @@ Rectangle {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: { root.error = ""; App.startDemo() }
+            }
+        }
+    }
+
+    // Telefondan QR ile giriş: telefon QR'ı okuyup giriş bilgilerini şifreli olarak gönderir
+    Popup {
+        id: qrPopup
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(420, parent ? parent.width - 48 : 420)
+        modal: true
+        padding: 24
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onClosed: if (App.qrState === "bekliyor") App.cancelQrLogin()
+        background: Rectangle {
+            radius: Theme.radiusLg
+            color: Theme.elevated
+            border.width: 1
+            border.color: Theme.border
+        }
+
+        Connections {
+            target: App
+            function onQrChanged() { if (App.qrState === "alindi") qrPopup.close() }
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 14
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Telefonla giriş yap")
+                font.family: Theme.font
+                font.pixelSize: Theme.fontTitle
+                font.weight: Font.DemiBold
+                color: Theme.text
+            }
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Telefonundaki LimeOBS'ta Profil → <b>Bilgisayarda giriş yap</b>'a dokun ve bu kodu okut.")
+                textFormat: Text.StyledText
+                wrapMode: Text.WordWrap
+                font.family: Theme.font
+                font.pixelSize: Theme.fontUi
+                color: Theme.textMuted
+            }
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 248
+                Layout.preferredHeight: 248
+                radius: Theme.radius
+                color: "#ffffff"
+                visible: App.qrState === "bekliyor"
+                Image {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    source: App.qrCode
+                    sourceSize: Qt.size(464, 464)
+                    smooth: false
+                    fillMode: Image.PreserveAspectFit
+                    Accessible.name: qsTr("Giriş QR kodu")
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: App.qrState === "bekliyor"
+                text: qsTr("Telefonun bekleniyor… Kod 5 dakika geçerli. Giriş bilgilerin uçtan uca şifreli gelir.")
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+                font.family: Theme.font
+                font.pixelSize: Theme.fontSmall
+                color: Theme.textFaint
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: App.qrMessage.length > 0
+                text: App.qrMessage
+                wrapMode: Text.WordWrap
+                font.family: Theme.font
+                font.pixelSize: Theme.fontUi
+                color: Theme.danger
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Item { Layout.fillWidth: true }
+                OButton {
+                    visible: App.qrState === "suresi-doldu" || App.qrState === "hata"
+                    variant: "primary"
+                    text: qsTr("Yeni kod oluştur")
+                    onClicked: App.startQrLogin()
+                }
+                OButton {
+                    text: qsTr("Kapat")
+                    onClicked: qrPopup.close()
+                }
             }
         }
     }

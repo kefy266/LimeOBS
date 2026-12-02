@@ -22,3 +22,21 @@ namespace_id = "1001"
   [ratelimits.simple]
   limit = 6
   period = 60
+
+# Telefondan QR ile bilgisayarda giriş: şifreli veri en fazla 5 dakika burada bekler (bkz. worker.js Eslesme)
+[[durable_objects.bindings]]
+name = "ESLESME"
+class_name = "Eslesme"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Eslesme"]
+
+# Bilgisayar eşleşmeyi 2 saniyede bir yoklar
+[[ratelimits]]
+name = "PAIR_LIMITER"
+namespace_id = "1002"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60

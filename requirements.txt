@@ -6,3 +6,5 @@ beautifulsoup4>=4.12
 keyring>=25
 pypdf>=4.0
 jeepney>=0.8; sys_platform == "linux"  # Snap/Flatpak: Secret portalı
+segno>=1.6  # telefondan QR ile giriş: bilgisayarda QR kodu çizer
+cryptography>=42  # telefondan QR ile giriş: AES-GCM

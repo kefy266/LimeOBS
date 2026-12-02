@@ -167,10 +167,65 @@ async function solve(request, env) {
   return sse(upstream.body);
 }
 
+// ---------- Telefondan QR ile bilgisayarda giriş ----------
+// Bilgisayar rastgele bir kimlik ve 32 baytlık anahtar üretip QR olarak gösterir. Telefon giriş bilgilerini bu
+// anahtarla AES-256-GCM ile şifreleyip buraya bırakır, bilgisayar alır. Anahtar QR'dan çıkmaz: burada yalnızca
+// çözülemeyen şifreli veri durur; bir kez okununca ya da en geç 5 dakikada silinir.
+const PAIR_ID = /^[A-Za-z0-9_-]{22,64}$/;
+const PAIR_TTL_MS = 5 * 60 * 1000;
+const PAIR_MAX = 4096;
+
+export class Eslesme {
+  constructor(state) {
+    this.state = state;
+  }
+
+  async fetch(request) {
+    const storage = this.state.storage;
+    if (request.method === "PUT") {
+      if (await storage.get("c")) return new Response(null, { status: 409 });
+      const { c } = await request.json();
+      await storage.put("c", c);
+      await storage.setAlarm(Date.now() + PAIR_TTL_MS);
+      return new Response(null, { status: 201 });
+    }
+    const c = await storage.get("c");
+    if (!c) return new Response(null, { status: 204 });
+    await storage.deleteAll();
+    await storage.deleteAlarm();
+    return Response.json({ c });
+  }
+
+  async alarm() {
+    await this.state.storage.deleteAll();
+  }
+}
+
+async function pair(request, env, id) {
+  if (!PAIR_ID.test(id)) return error(400, "bad_id");
+  if (request.method !== "PUT" && request.method !== "GET") return error(405, "method_not_allowed");
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const { success } = await env.PAIR_LIMITER.limit({ key: ip });
+  if (!success) return error(429, "rate_limited");
+  const stub = env.ESLESME.get(env.ESLESME.idFromName(id));
+  if (request.method === "GET") return stub.fetch("https://eslesme/", { method: "GET" });
+  const raw = await request.text();
+  if (raw.length > PAIR_MAX) return error(413, "too_large");
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return error(400, "bad_json");
+  }
+  if (typeof body.c !== "string" || !/^[A-Za-z0-9_-]{40,}$/.test(body.c)) return error(400, "bad_payload");
+  return stub.fetch("https://eslesme/", { method: "PUT", body: JSON.stringify({ c: body.c }) });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === "/health") return new Response("ok");
+    if (pathname.startsWith("/v1/pair/")) return pair(request, env, pathname.slice("/v1/pair/".length));
     if (pathname === "/v1/solve") {
       if (request.method !== "POST") return error(405, "method_not_allowed");
       const ip = request.headers.get("CF-Connecting-IP") || "unknown";

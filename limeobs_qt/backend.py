@@ -94,6 +94,8 @@ class Backend(QObject):
     # iş parçacıklarından ana iş parçacığına
     _resultReady = Signal(str, "QVariant")
     _loginResult = Signal(bool, str)
+    _qrReceived = Signal("QVariantMap")
+    _qrFailed = Signal(str)
 
     def __init__(self, root_dir):
         super().__init__()
@@ -105,6 +107,11 @@ class Backend(QObject):
         self._loading = set()
         self._theme_mode = api_bridge.get_saved_theme() if api_bridge.get_saved_theme() in ("system", "light", "dark") else "system"
         self._conversation = ai_assistant.Conversation()
+        self._qr = None          # etkin QR oturumu (qr_login.QrOturumu)
+        self._qr_state = ""      # "", "bekliyor", "alindi", "suresi-doldu", "hata"
+        self._qr_message = ""
+        self._qrReceived.connect(self._on_qr_received)
+        self._qrFailed.connect(self._on_qr_failed)
         # Telegram bildirimleri: uygulama açıkken 15 dakikada bir yeni kayıt kontrolü
         self._tg_timer = QTimer(self)
         self._tg_timer.setInterval(telegram_notify.CHECK_INTERVAL_MIN * 60 * 1000)
@@ -179,6 +186,77 @@ class Backend(QObject):
     def _set_busy(self, value):
         self._busy = value
         self.busyChanged.emit()
+
+    # ------------------------------------------------------------------ telefondan QR ile giriş
+
+    qrChanged = Signal()
+
+    def _get_qr_code(self):
+        return self._qr.svg_veri_adresi() if self._qr else ""
+
+    def _get_qr_state(self):
+        return self._qr_state
+
+    def _get_qr_message(self):
+        return self._qr_message
+
+    qrCode = Property(str, _get_qr_code, notify=qrChanged)
+    qrState = Property(str, _get_qr_state, notify=qrChanged)
+    qrMessage = Property(str, _get_qr_message, notify=qrChanged)
+
+    def _set_qr(self, state, message=""):
+        self._qr_state, self._qr_message = state, message
+        self.qrChanged.emit()
+
+    @Slot()
+    def startQrLogin(self):
+        """Yeni bir QR gösterir ve telefonun bilgileri bırakmasını bekler (en çok 5 dakika)."""
+        import qr_login
+        oturum = qr_login.QrOturumu(ai_assistant.proxy_url())
+        self._qr = oturum
+        self._set_qr("bekliyor")
+
+        def worker():
+            import time
+            hatalar = 0
+            while self._qr is oturum:
+                if oturum.suresi_doldu:
+                    self._qrFailed.emit("suresi-doldu")
+                    return
+                try:
+                    veri = oturum.yokla()
+                    hatalar = 0
+                except ValueError:
+                    self._qrFailed.emit("hata")
+                    return
+                except Exception:
+                    hatalar += 1  # geçici ağ hatası: yoklamaya devam
+                    veri = None
+                    if hatalar >= 15:
+                        self._qrFailed.emit("hata")
+                        return
+                if veri:
+                    if self._qr is oturum:
+                        self._qrReceived.emit(veri)
+                    return
+                time.sleep(2)
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot()
+    def cancelQrLogin(self):
+        self._qr = None
+        self._set_qr("")
+
+    def _on_qr_received(self, veri):
+        self._qr = None
+        self._set_qr("alindi")
+        # Telefonda zaten kayıtlı olan hesap: bilgisayarda da hatırlansın
+        self.login(veri.get("okul", ""), veri.get("tc", ""), veri.get("sifre", ""), True)
+
+    def _on_qr_failed(self, state):
+        self._qr = None
+        self._set_qr(state, "QR kodunun süresi doldu. Yenisini oluştur." if state == "suresi-doldu"
+                     else "Telefondan gelen bilgi okunamadı. Yeni bir QR kod oluşturup tekrar dene.")
 
     demoChanged = Signal()
 
