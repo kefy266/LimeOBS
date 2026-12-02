@@ -9,6 +9,17 @@ RowLayout {
     property bool sidebarOpen: true
     readonly property var pages: ["home", "assistant", "schedule", "homework", "exams", "food", "messages", "profile",
                                   "etut", "attendance", "classical", "library", "announcements", "teachers"]
+    function togglePalette() {
+        if (commandPalette.opened) commandPalette.close()
+        else commandPalette.show()
+    }
+
+    Shortcut { sequence: "Ctrl+K"; enabled: root.visible; onActivated: root.togglePalette() }
+    Shortcut { sequence: "Meta+K"; enabled: root.visible; onActivated: root.togglePalette() }
+    CommandPalette {
+        id: commandPalette
+        onNavigate: page => root.current = page
+    }
 
     Sidebar {
         visible: root.sidebarOpen
@@ -17,6 +28,7 @@ RowLayout {
         current: root.current
         onNavigate: page => root.current = page
         onCollapse: root.sidebarOpen = false
+        onPaletteRequested: root.togglePalette()
     }
 
     Rectangle {

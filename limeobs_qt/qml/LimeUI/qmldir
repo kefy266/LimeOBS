@@ -2,6 +2,7 @@ module LimeUI
 singleton Theme 1.0 Theme.qml
 Main 1.0 Main.qml
 Shell 1.0 Shell.qml
+CommandPalette 1.0 CommandPalette.qml
 Sidebar 1.0 Sidebar.qml
 SettingsMenu 1.0 SettingsMenu.qml
 LoginPage 1.0 LoginPage.qml
