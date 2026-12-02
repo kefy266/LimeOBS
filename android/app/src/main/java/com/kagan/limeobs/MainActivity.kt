@@ -191,6 +191,13 @@ fun GirisEkrani(basarili: () -> Unit) {
             if (bekliyor) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             else Text("Giriş yap", fontWeight = FontWeight.SemiBold)
         }
+        // Okul hesabı olmayanlar için uydurma verilerle örnek hesap
+        androidx.compose.material3.TextButton(
+            onClick = { obs.ornekHesabiAc(); basarili() }, enabled = !bekliyor,
+        ) {
+            Text("Hesabın yok mu? ", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Örnek hesapla dene", fontWeight = FontWeight.SemiBold)
+        }
         Text(
             "Şifren telefonun donanım kasasında şifrelenerek saklanır ve yalnızca okulunun OBS sunucusuna gönderilir. " +
                 "LimeOBS bağımsız bir projedir; Akbim veya okulunla resmî bir bağı yoktur.",

@@ -337,7 +337,23 @@ class Obs private constructor(ctx: Context) {
 
     val kayitliGirisVar: Boolean get() = kasa.oku() != null
 
+    /** Örnek hesap açık mı (uydurma veriler; ağa çıkılmaz, kayıtlı girişe dokunulmaz). Uygulama kapanınca kapanır. */
+    @Volatile
+    var ornekHesap = false
+        private set
+
+    /** QR ile bilgisayarda giriş için (okul adresi, T.C., şifre); örnek hesapta örnek hesabın test bilgileri. */
+    fun bilgisayarIcinGiris(): Triple<String, String, String>? =
+        if (ornekHesap) OrnekHesap.TEST_BILGILERI
+        else kasa.oku()?.let { (tc, sifre) -> Triple(adres.removePrefix("https://").removePrefix("http://"), tc, sifre) }
+
+    fun ornekHesabiAc() {
+        ornekHesap = true
+        onbellegiTemizle()
+    }
+
     suspend fun girisYap(tc: String, sifre: String, okulAdresi: String): String? {
+        if (OrnekHesap.bilgilerMi(okulAdresi, tc, sifre)) { ornekHesabiAc(); return null }
         adres = okulAdresi
         cerez.temizle()
         onbellegiTemizle()
@@ -361,6 +377,7 @@ class Obs private constructor(ctx: Context) {
 
     /** true: oturum açık, false: süresi dolmuş, null: ağ hatası */
     suspend fun oturumDurumu(): Boolean? {
+        if (ornekHesap) return true
         val (kod, metin) = runCatching { getMetin("require/menuLoader.php") }.getOrElse { return null }
         if (kod >= 500) return null
         val isaret = "window.obsNavData = "
@@ -379,7 +396,7 @@ class Obs private constructor(ctx: Context) {
     }
 
     /** Oturum düşmüşse kayıtlı bilgilerle sessizce yeniden giriş yapar. */
-    suspend fun gecerliOturum(): Boolean = girisKilidi.withLock {
+    suspend fun gecerliOturum(): Boolean = if (ornekHesap) true else girisKilidi.withLock {
         when (oturumDurumu()) {
             true -> true
             null -> false
@@ -391,6 +408,11 @@ class Obs private constructor(ctx: Context) {
     }
 
     fun cikisYap() {
+        if (ornekHesap) {
+            ornekHesap = false
+            onbellegiTemizle()
+            return
+        }
         cerez.temizle()
         kasa.sil()
         onbellegiTemizle()
@@ -403,7 +425,7 @@ class Obs private constructor(ctx: Context) {
 
     // ---------- Veri ----------
 
-    suspend fun anaVeri(zorla: Boolean = false): AnaVeri = onbellekli("ana", 120, zorla) {
+    suspend fun anaVeri(zorla: Boolean = false): AnaVeri = if (ornekHesap) OrnekHesap.anaVeri() else onbellekli("ana", 120, zorla) {
         oturumla {
             val metin = post("$taban/require/indexAction.php", mapOf("request" to "loadIndex"))
             if (!jsonMu(metin)) return@oturumla null
@@ -476,7 +498,7 @@ class Obs private constructor(ctx: Context) {
         return 0xFF5B8C2A
     }
 
-    suspend fun profil(zorla: Boolean = false): Profil = onbellekli("profil", 600, zorla) {
+    suspend fun profil(zorla: Boolean = false): Profil = if (ornekHesap) OrnekHesap.profil() else onbellekli("profil", 600, zorla) {
         if (nav == null) gecerliOturum()
         val veli = taban.contains("parent")
         val alanlar = mutableListOf<Pair<String, String>>()
@@ -533,7 +555,7 @@ class Obs private constructor(ctx: Context) {
         return null
     }
 
-    suspend fun odevler(zorla: Boolean = false): List<Odev> = onbellekli("odevler", 60, zorla) {
+    suspend fun odevler(zorla: Boolean = false): List<Odev> = if (ornekHesap) OrnekHesap.odevler() else onbellekli("odevler", 60, zorla) {
         oturumla {
             val (_, metin) = getMetin("obsapi/homework/getHomeworkList")
             if (girisGerekli(metin)) return@oturumla null
@@ -560,7 +582,7 @@ class Obs private constructor(ctx: Context) {
         }.also { runCatching { Ozet.odevlerKaydet(uyg, it) } }
     }
 
-    suspend fun odevDetay(id: Int): OdevDetay = onbellekli("odev$id", 600, false) {
+    suspend fun odevDetay(id: Int): OdevDetay = if (ornekHesap) OrnekHesap.odevDetay() else onbellekli("odev$id", 600, false) {
         oturumla {
             val (_, metin) = getMetin("obsapi/homework/getHomeworkDetail?id=$id")
             if (girisGerekli(metin)) return@oturumla null
@@ -579,7 +601,7 @@ class Obs private constructor(ctx: Context) {
     }
 
     /** Ödev ekini indirir: önce download.php (hash), olmazsa dosya anahtarı (token) yöntemi. */
-    suspend fun ekIndir(odevId: Int, ek: EkDosya): ByteArray = oturumla {
+    suspend fun ekIndir(odevId: Int, ek: EkDosya): ByteArray = if (ornekHesap) throw IOException("Örnek hesapta dosya yok.") else oturumla {
         if (ek.hash.isNotBlank()) getBayt("download.php?file=${ek.hash}")?.takeIf { it.isNotEmpty() }?.let { return@oturumla it }
         val (_, metin) = getMetin("obsapi/homework/getHomeworkFileToken?homeworkId=$odevId&fileId=${ek.dosyaId}&fileType=${ek.tur}")
         if (girisGerekli(metin)) return@oturumla null
@@ -588,7 +610,7 @@ class Obs private constructor(ctx: Context) {
             ?: throw IOException("Dosya sunucudan indirilemedi.")
     }
 
-    suspend fun sinavlar(zorla: Boolean = false): SinavOzeti = onbellekli("sinavlar", 300, zorla) {
+    suspend fun sinavlar(zorla: Boolean = false): SinavOzeti = if (ornekHesap) OrnekHesap.sinavlar() else onbellekli("sinavlar", 300, zorla) {
         coroutineScope {
             val denemeler = async {
                 oturumla {
@@ -655,7 +677,7 @@ class Obs private constructor(ctx: Context) {
         }
     }
 
-    suspend fun mesajlar(zorla: Boolean = false): Kutular = onbellekli("mesajlar", 60, zorla) {
+    suspend fun mesajlar(zorla: Boolean = false): Kutular = if (ornekHesap) OrnekHesap.mesajlar() else onbellekli("mesajlar", 60, zorla) {
         oturumla {
             coroutineScope {
                 val g = async { getMetin("obsapi/mail/getInbox").second }
@@ -687,7 +709,7 @@ class Obs private constructor(ctx: Context) {
         }
     }
 
-    suspend fun mesajIcerigi(id: Int): String = onbellekli("mesaj$id", 3600, false) {
+    suspend fun mesajIcerigi(id: Int): String = if (ornekHesap) OrnekHesap.MESAJ_ICERIGI else onbellekli("mesaj$id", 3600, false) {
         oturumla {
             val metin = post("obsapi/mail/getMailContent", mapOf("mailId" to id.toString()), xhr = false)
             if (girisGerekli(metin)) return@oturumla null
@@ -696,7 +718,7 @@ class Obs private constructor(ctx: Context) {
         }
     }
 
-    suspend fun aliciAra(sorgu: String): List<Alici> = oturumla {
+    suspend fun aliciAra(sorgu: String): List<Alici> = if (ornekHesap) emptyList() else oturumla {
         val (_, metin) = getMetin("obsapi/mail/getReceiverList?q=" + java.net.URLEncoder.encode(sorgu, "UTF-8"))
         if (girisGerekli(metin)) return@oturumla null
         val dizi = JSONObject(metin).optJSONArray("data") ?: JSONArray()
@@ -708,6 +730,7 @@ class Obs private constructor(ctx: Context) {
 
     /** null: gönderildi, aksi halde hata mesajı */
     suspend fun mesajGonder(baslik: String, icerik: String, kullaniciTuru: Int, kullaniciId: Int, yanitId: Int?): String? {
+        if (ornekHesap) return "Örnek hesapta mesaj gönderilemez."
         val alicilar = JSONArray().put(JSONObject().put("type", kullaniciTuru.toString()).put("id", kullaniciId.toString())).toString()
         val metin = runCatching {
             oturumla {
@@ -726,7 +749,7 @@ class Obs private constructor(ctx: Context) {
         return o.optString("msg").ifBlank { "Mesaj gönderilemedi." }
     }
 
-    suspend fun devamsizlik(zorla: Boolean = false): Devamsizlik = onbellekli("devamsizlik", 300, zorla) {
+    suspend fun devamsizlik(zorla: Boolean = false): Devamsizlik = if (ornekHesap) OrnekHesap.devamsizlik() else onbellekli("devamsizlik", 300, zorla) {
         oturumla {
             val yol = "$taban/require/attendanceDashboard.php"
             val metin = post(yol, mapOf("request" to "load-attendance-initial-data"))
@@ -759,7 +782,7 @@ class Obs private constructor(ctx: Context) {
         }
     }
 
-    suspend fun ogretmenler(zorla: Boolean = false): List<Ogretmen> = onbellekli("ogretmenler", 600, zorla) {
+    suspend fun ogretmenler(zorla: Boolean = false): List<Ogretmen> = if (ornekHesap) OrnekHesap.ogretmenler() else onbellekli("ogretmenler", 600, zorla) {
         oturumla {
             val metin = post("$taban/require/teacherAction.php", mapOf("request" to "loadMyOwnTeachers"))
             if (!jsonMu(metin)) return@oturumla null
@@ -774,7 +797,7 @@ class Obs private constructor(ctx: Context) {
     }
 
     /** Yemek listesi PDF'i (okulun yüklediği dosya) */
-    suspend fun yemekPdf(zorla: Boolean = false): ByteArray = onbellekli("yemek", 1800, zorla) {
+    suspend fun yemekPdf(zorla: Boolean = false): ByteArray = if (ornekHesap) throw IOException("Örnek hesapta yemek listesi yok.") else onbellekli("yemek", 1800, zorla) {
         oturumla {
             val metin = post("$taban/require/foodListAction.php", mapOf("request" to "get-food-list"))
             if (!jsonMu(metin)) return@oturumla null
@@ -784,7 +807,7 @@ class Obs private constructor(ctx: Context) {
         }
     }
 
-    suspend fun bildirimler(): List<Bildirim> = oturumla {
+    suspend fun bildirimler(): List<Bildirim> = if (ornekHesap) emptyList() else oturumla {
         val (_, metin) = getMetin("obsapi/notification/list")
         if (!jsonMu(metin)) return@oturumla null
         val o = JSONObject(metin)
