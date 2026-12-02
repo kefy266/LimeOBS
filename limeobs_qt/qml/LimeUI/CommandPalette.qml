@@ -127,34 +127,45 @@ Dialog {
                 }
                 contentItem: RowLayout {
                     spacing: 12
-                    Icon {
+                    Item {
                         Layout.leftMargin: 10
-                        name: command.modelData.icon
-                        size: 19
-                        color: resultList.currentIndex === command.index ? Theme.accent : Theme.textMuted
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 24
+                        Icon {
+                            anchors.centerIn: parent
+                            name: command.modelData.icon
+                            size: 19
+                            color: resultList.currentIndex === command.index ? Theme.accent : Theme.textMuted
+                        }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 1
                         Text {
+                            Layout.fillWidth: true
                             text: command.modelData.title
                             font.family: Theme.font
                             font.pixelSize: Theme.fontUi
                             font.weight: Font.Medium
                             color: Theme.text
+                            horizontalAlignment: Text.AlignLeft
                         }
                         Text {
+                            Layout.fillWidth: true
                             text: command.modelData.detail
                             font.family: Theme.font
                             font.pixelSize: Theme.fontCaption
                             color: Theme.textMuted
+                            horizontalAlignment: Text.AlignLeft
                         }
                     }
                     Text {
                         Layout.rightMargin: 10
+                        Layout.preferredWidth: 24
                         text: "↵"
                         font.family: Theme.font
                         color: Theme.textFaint
+                        horizontalAlignment: Text.AlignHCenter
                     }
                 }
             }
@@ -169,8 +180,11 @@ Dialog {
 
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
         Text {
-            Layout.margins: 12
-            text: qsTr("↑↓ seç • Enter aç • Ctrl+K paleti aç/kapat")
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.topMargin: 10
+            Layout.bottomMargin: 10
+            text: qsTr("↑ / ↓  seç   •   Enter  aç   •   Ctrl+K  paleti aç/kapat")
             font.family: Theme.font
             font.pixelSize: Theme.fontCaption
             color: Theme.textFaint
