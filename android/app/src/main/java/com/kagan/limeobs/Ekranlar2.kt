@@ -546,6 +546,7 @@ fun ProfilEkrani(cikis: () -> Unit) {
             }
         }
         item { BilgisayardaGirisDugmesi() }
+        item { BagliBilgisayarlar() }
         item {
             FilledTonalButton(onClick = { sor = true }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.AutoMirrored.Outlined.Logout, null)

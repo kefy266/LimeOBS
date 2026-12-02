@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: ["main", "android"]
+    branches: ["main", "android", "android-opencode"]
     tags: ["v*"]
     paths:
       - "android/**"

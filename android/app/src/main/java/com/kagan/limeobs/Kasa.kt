@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -32,23 +34,64 @@ class Kasa(ctx: Context) {
     }
 
     fun yaz(tc: String, sifre: String) {
+        sifrele("iv", "veri", "$tc\u0000$sifre")
+    }
+
+    private fun sifrele(ivAdi: String, veriAdi: String, metin: String) {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, anahtar())
-        val sifreli = c.doFinal("$tc\u0000$sifre".toByteArray(Charsets.UTF_8))
+        val sifreli = c.doFinal(metin.toByteArray(Charsets.UTF_8))
         prefs.edit()
-            .putString("iv", Base64.encodeToString(c.iv, Base64.NO_WRAP))
-            .putString("veri", Base64.encodeToString(sifreli, Base64.NO_WRAP))
+            .putString(ivAdi, Base64.encodeToString(c.iv, Base64.NO_WRAP))
+            .putString(veriAdi, Base64.encodeToString(sifreli, Base64.NO_WRAP))
             .apply()
     }
 
-    fun oku(): Pair<String, String>? = runCatching {
-        val iv = Base64.decode(prefs.getString("iv", null) ?: return null, Base64.NO_WRAP)
-        val veri = Base64.decode(prefs.getString("veri", null) ?: return null, Base64.NO_WRAP)
+    private fun coz(ivAdi: String, veriAdi: String): String? = runCatching {
+        val iv = Base64.decode(prefs.getString(ivAdi, null) ?: return null, Base64.NO_WRAP)
+        val veri = Base64.decode(prefs.getString(veriAdi, null) ?: return null, Base64.NO_WRAP)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, anahtar(), GCMParameterSpec(128, iv))
-        val metin = String(c.doFinal(veri), Charsets.UTF_8)
+        String(c.doFinal(veri), Charsets.UTF_8)
+    }.getOrNull()
+
+    fun oku(): Pair<String, String>? = runCatching {
+        val metin = coz("iv", "veri") ?: return null
         metin.substringBefore('\u0000') to metin.substringAfter('\u0000')
     }.getOrNull()
+
+    fun bilgisayarlar(): List<BagliBilgisayar> = runCatching {
+        val dizi = JSONArray(coz("pc_iv", "pc_veri") ?: return emptyList())
+        (0 until dizi.length()).mapNotNull { i ->
+            val o = dizi.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id")
+            val gizli = o.optString("secret")
+            if (id.isBlank() || gizli.isBlank()) null
+            else BagliBilgisayar(id, gizli, o.optString("name", "LimeOBS bilgisayar"))
+        }
+    }.getOrDefault(emptyList())
+
+    fun bilgisayarEkle(bilgisayar: BagliBilgisayar) {
+        val yeni = (bilgisayarlar().filterNot { it.id == bilgisayar.id } + bilgisayar).takeLast(20)
+        val dizi = JSONArray()
+        yeni.forEach {
+            dizi.put(JSONObject().put("id", it.id).put("secret", it.secret).put("name", it.name))
+        }
+        sifrele("pc_iv", "pc_veri", dizi.toString())
+    }
+
+    fun bilgisayarSil(id: String) {
+        val kalan = bilgisayarlar().filterNot { it.id == id }
+        if (kalan.isEmpty()) {
+            prefs.edit().remove("pc_iv").remove("pc_veri").apply()
+            return
+        }
+        val dizi = JSONArray()
+        kalan.forEach {
+            dizi.put(JSONObject().put("id", it.id).put("secret", it.secret).put("name", it.name))
+        }
+        sifrele("pc_iv", "pc_veri", dizi.toString())
+    }
 
     fun sil() {
         prefs.edit().clear().apply()
