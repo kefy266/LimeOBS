@@ -229,10 +229,10 @@ class Backend(QObject):
             import time
             try:
                 oturum.cihazi_kaydet()
-            except Exception:
-                if self._qr is oturum:
-                    self._qrFailed.emit("hata")
-                return
+            except Exception as exc:
+                # Proxy henüz yeni cihaz-iptal uç noktasına güncellenmemiş olsa bile
+                # tek kullanımlık şifreli QR girişi çalışmaya devam etsin.
+                print(f"[LimeOBS] Mobil oturum kapatma kanalı kaydedilemedi: {type(exc).__name__}")
             hatalar = 0
             while self._qr is oturum:
                 if oturum.suresi_doldu:
