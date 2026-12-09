@@ -88,7 +88,7 @@ object OrnekHesap {
         fun s(ad: String, gunOnce: Long, puan: Double, net: Double, d: Int, y: Int, sinif: String, genel: String) =
             Sinav(ad, tr(-gunOnce), "Deneme", puan, net, d, y, 90 - d - y, 90, net * 100 / 90, genel, sinif)
         val liste = listOf(
-            s("LGS Deneme 4", 6, 463.15, 80.33, 83, 8, "2", "9"),
+            s("LGS Deneme 4", 6, 463.15, 80.33, 82, 5, "2", "9"),
             s("LGS Deneme 3", 20, 447.9, 76.67, 80, 10, "4", "17"),
             s("LGS Deneme 2", 41, 428.6, 72.0, 76, 12, "6", "28"),
             s("LGS Deneme 1", 62, 401.25, 66.33, 71, 14, "9", "41"),
@@ -97,6 +97,44 @@ object OrnekHesap {
             DersBasari("İnkılap Tarihi", 88.0), DersBasari("Din Kültürü", 90.0), DersBasari("İngilizce", 92.0))
         return SinavOzeti(liste, liste.map { it.puan }.average(), liste.first().puan, liste[0].puan - liste[1].puan,
             dersler.maxBy { it.oran }, dersler.minBy { it.oran }, dersler)
+    }
+
+    /** Örnek karne: her deneme için sabit (ada göre tohumlanmış) cevap anahtarı, işaretlemeler ve konu analizi */
+    fun sinavDetayi(s: Sinav): SinavDetayi {
+        val rnd = kotlin.random.Random(s.ad.hashCode())
+        val sorular = listOf(20, 20, 10, 20, 10, 10)
+        val ortalamalar = listOf(13.4, 10.9, 7.1, 12.8, 7.4, 7.0)
+        val konuAdlari = listOf(
+            listOf("Sözcükte Anlam", "Cümlede Anlam", "Paragrafta Ana Düşünce", "Sözel Mantık", "Fiilimsiler"),
+            listOf("Çarpanlar ve Katlar", "Üslü İfadeler", "Kareköklü İfadeler", "Veri Analizi", "Olasılık"),
+            listOf("Kader İnancı", "Zekat ve Sadaka"),
+            listOf("Mevsimler ve İklim", "DNA ve Genetik Kod", "Basınç", "Madde ve Endüstri"),
+            listOf("Kültür ve Miras", "Üretim, Dağıtım ve Tüketim"),
+            listOf("Friendship", "Teen Life"),
+        )
+        var kalanDogru = s.dogru
+        var kalanYanlis = s.yanlis
+        val dersler = mutableListOf<DersSonucu>()
+        val konular = mutableListOf<KonuSonucu>()
+        SinavKarnesi.KARNE_DERSLERI.forEachIndexed { i, ad ->
+            val soru = sorular[i]
+            val dogru = if (i == 5) kalanDogru.coerceIn(0, soru) else minOf(soru, (s.dogru * soru + 45) / 90).coerceAtMost(kalanDogru)
+            val yanlis = if (i == 5) kalanYanlis.coerceIn(0, soru - dogru) else minOf(soru - dogru, (s.yanlis * soru + 45) / 90).coerceAtMost(kalanYanlis)
+            kalanDogru -= dogru; kalanYanlis -= yanlis
+            val durumlar = (List(dogru) { 'd' } + List(yanlis) { 'y' } + List(soru - dogru - yanlis) { 'b' }).shuffled(rnd)
+            val cevaplar = durumlar.mapIndexed { n, d ->
+                val k = "ABCD"[rnd.nextInt(4)]
+                Cevap(n + 1, k.toString(), when (d) { 'd' -> k.toString(); 'y' -> "ABCD".filter { it != k }[rnd.nextInt(3)].toString(); else -> "" }, d)
+            }
+            dersler.add(DersSonucu(ad, soru, dogru, yanlis, Math.round((dogru - yanlis / 3.0) * 100) / 100.0, ortalamalar[i], cevaplar))
+            val adlar = konuAdlari[i]
+            adlar.forEachIndexed { j, konu ->
+                val parca = durumlar.filterIndexed { n, _ -> n % adlar.size == j }
+                val dg = parca.count { it == 'd' }
+                konular.add(KonuSonucu(ad, konu, parca.size, dg, parca.count { it == 'y' }, dg * 100 / parca.size))
+            }
+        }
+        return SinavDetayi(ortalamalar.sum(), 28, 164, "A", dersler, konular)
     }
 
     fun mesajlar() = Kutular(

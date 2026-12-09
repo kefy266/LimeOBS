@@ -20,6 +20,7 @@ import akbim_api
 import api_bridge
 import ai_assistant
 import demo
+import exam_report
 import qr_login
 import school_calendar
 import telegram_notify
@@ -1003,7 +1004,8 @@ class Backend(QObject):
 
     _LESSONS = ["Türkçe", "Matematik", "Din Kültürü", "Fen Bilimleri", "Sosyal Bilgiler", "İngilizce"]
     _LESSON_ALIASES = {"türkçe": "Türkçe", "matematik": "Matematik", "din": "Din Kültürü", "fen": "Fen Bilimleri",
-                       "sosyal": "Sosyal Bilgiler", "ingilizce": "İngilizce", "inkılap": "İnkılap Tarihi"}
+                       "sosyal": "Sosyal Bilgiler", "ingilizce": "İngilizce", "inkılap": "İnkılap Tarihi", "t.c. inkılap": "İnkılap Tarihi",
+                       "y.dil": "İngilizce", "yabancı dil": "İngilizce"}
 
     @classmethod
     def _lesson_name(cls, raw):
@@ -1030,7 +1032,7 @@ class Backend(QObject):
             ids = [e.get("examId") for e in raw if not e.get("isTarama") and e.get("examId")]
             with ThreadPoolExecutor(max_workers=4) as pool:
                 for eid, rep in zip(ids, pool.map(lambda i: api_bridge.fetch_exam_report(i, "SBS"), ids)):
-                    reports[eid] = (rep or {}).get("data") or {}
+                    reports[eid] = rep or {}
 
         out = []
         for e in raw:
@@ -1041,27 +1043,33 @@ class Backend(QObject):
             name = tr_title(e.get("examName", ""))
             kind = "tarama" if e.get("isTarama") else ("deneme" if "deneme" in name.lower() else "diger")
             lessons = []
+            extra = {"avgNet": 0, "classSize": 0, "schoolSize": 0, "booklet": "", "topics": []}
             if e.get("isTarama"):
                 for l in e.get("dasLessons") or []:
                     q, dg, yn = (self._num(l.get(k)) or 0 for k in ("questionCount", "dogru", "yanlis"))
                     lessons.append({"name": self._lesson_name(l.get("lesson")), "q": q, "d": dg, "y": yn,
                                     "b": max(0, q - dg - yn), "net": self._num(l.get("net")) or 0})
-            elif reports.get(e.get("examId")):
-                rep = reports[e["examId"]]
+            elif (reports.get(e.get("examId")) or {}).get("data"):
+                full = reports[e["examId"]]
+                rep = full["data"]
                 for i, lname in enumerate(self._LESSONS, start=1):
                     if rep.get(f"N{i}") is None:
                         continue
                     # BO{i} boş sayısı değil başarı yüzdesi; boş = soru - doğru - yanlış
                     q, dg, yn = (self._num(rep.get(f"{k}{i}")) or 0 for k in ("SR", "D", "Y"))
                     lessons.append({"name": lname, "q": q, "d": dg, "y": yn, "b": max(0, q - dg - yn),
-                                    "net": self._num(rep.get(f"N{i}")) or 0})
+                                    "net": self._num(rep.get(f"N{i}")) or 0,
+                                    "avg": round(self._num(rep.get(f"O{i}")) or 0, 2),
+                                    "answers": exam_report.lesson_answers(rep, i, q)})
+                extra = dict(exam_report.summary(rep),
+                             topics=exam_report.topics(full.get("subanal"), self._lesson_name, tr_title))
             out.append({
                 "id": str(e.get("examId") or ""), "name": name, "date": fmt_short(d), "sort": d.isoformat(),
                 "kind": kind, "point": round(self._num(e.get("point")) or 0, 2),
                 "net": round(self._num(e.get("net")) or 0, 2), "dogru": e.get("dogru") or 0,
                 "yanlis": e.get("yanlis") or 0, "bos": e.get("bos") or 0, "q": e.get("questionCount") or 0,
                 "rate": e.get("successRate") or 0, "classRank": self._num(e.get("SD")) or 0,
-                "schoolRank": self._num(e.get("GD")) or 0, "lessons": lessons,
+                "schoolRank": self._num(e.get("GD")) or 0, "lessons": lessons, **extra,
             })
         out.sort(key=lambda x: x["sort"])
         return out

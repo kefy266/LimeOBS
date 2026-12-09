@@ -2,6 +2,7 @@ package com.kagan.limeobs
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -406,9 +407,11 @@ private fun EkSatiri(odevId: Int, ek: EkDosya) {
 
 // ================= Sınavlar =================
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SinavlarEkrani() {
     val obs = Obs.al(LocalContext.current)
+    var secili by remember { mutableStateOf<Sinav?>(null) }
     Yukle(anahtar = "sinavlar", yukle = { obs.sinavlar(it) }) { oz ->
         if (oz.sinavlar.isEmpty()) {
             item { BosDurum("Henüz sınav yok", "Girdiğin deneme ve tarama sınavları burada görünecek.") }
@@ -452,8 +455,13 @@ fun SinavlarEkrani() {
                 }
             }
         }
-        item { BolumBasligi("Tüm sınavlar") }
-        items(oz.sinavlar) { s -> SinavKarti(s) }
+        item { BolumBasligi("Tüm sınavlar", "Cevap anahtarı ve konu analizi için sınava dokun") }
+        items(oz.sinavlar) { s -> SinavKarti(s) { secili = s } }
+    }
+    secili?.let { s ->
+        ModalBottomSheet(onDismissRequest = { secili = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            SinavDetaySayfasi(s)
+        }
     }
 }
 
@@ -518,8 +526,8 @@ fun PuanGrafigi(puanlar: List<Float>) {
 }
 
 @Composable
-private fun SinavKarti(s: Sinav) {
-    Kart {
+private fun SinavKarti(s: Sinav, tikla: () -> Unit) {
+    Kart(Modifier.clip(RoundedCornerShape(24.dp)).clickable(onClick = tikla)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -26,6 +26,11 @@ PageScaffold {
         if (s[id]) delete s[id]; else s[id] = true
         selected = s
     }
+    // Sıfır/eksik değerleri (sıralaması yayınlanmamış sınavlar) saymadan ortalama
+    function avgKnown(list, key) {
+        const v = list.map(e => Number(e[key] || 0)).filter(x => x > 0)
+        return v.length ? v.reduce((t, x) => t + x, 0) / v.length : 0
+    }
     function avg(list, key) {
         return list.length ? list.reduce((t, e) => t + Number(e[key] || 0), 0) / list.length : 0
     }
@@ -44,6 +49,10 @@ PageScaffold {
             point: avg(list, "point"), net: avg(list, "net"),
             dogru: avg(list, "dogru"), yanlis: avg(list, "yanlis"), bos: avg(list, "bos"),
             best: list.length ? Math.max(...list.map(e => e.point)) : 0,
+            classRank: avgKnown(list, "classRank"), schoolRank: avgKnown(list, "schoolRank"),
+            classSize: Math.round(avgKnown(list, "classSize")), schoolSize: Math.round(avgKnown(list, "schoolSize")),
+            bestClassRank: Math.min(...list.map(e => e.classRank || Infinity)),
+            bestSchoolRank: Math.min(...list.map(e => e.schoolRank || Infinity)),
             lessons: order.map(n => {
                 const a = lessons[n]
                 return { name: n, count: a.n, net: a.net / a.n, d: a.d / a.n, y: a.y / a.n, b: a.b / a.n,
@@ -91,16 +100,39 @@ PageScaffold {
 
         GridLayout {
             Layout.fillWidth: true
-            columns: 4
+            columns: 3
             columnSpacing: 12
             rowSpacing: 12
-            StatTile { label: qsTr("Ortalama puan"); value: page.fmt(page.stats.point) }
+            StatTile {
+                label: qsTr("Ortalama puan")
+                value: page.fmt(page.stats.point)
+                note: page.stats.count > 1 ? qsTr("En yüksek %1").arg(page.fmt(page.stats.best)) : ""
+            }
             StatTile { label: qsTr("Ortalama net"); value: page.fmt(page.stats.net) }
             StatTile {
                 label: qsTr("Ort. doğru / yanlış / boş")
                 value: page.fmt1(page.stats.dogru) + " / " + page.fmt1(page.stats.yanlis) + " / " + page.fmt1(page.stats.bos)
             }
-            StatTile { label: qsTr("En yüksek puan"); value: page.fmt(page.stats.best) }
+            StatTile {
+                label: qsTr("Ort. sınıf sırası")
+                value: page.stats.classRank ? page.fmt1(page.stats.classRank) : "–"
+                note: !page.stats.classRank ? "" : [
+                    page.stats.classSize ? qsTr("%1 öğrenci içinde").arg(page.stats.classSize) : "",
+                    page.stats.count > 1 && isFinite(page.stats.bestClassRank) ? qsTr("en iyi %1.").arg(page.stats.bestClassRank) : ""
+                ].filter(x => x).join(" • ")
+            }
+            StatTile {
+                label: qsTr("Ort. kurum sırası")
+                value: page.stats.schoolRank ? page.fmt1(page.stats.schoolRank) : "–"
+                note: !page.stats.schoolRank ? "" : [
+                    page.stats.schoolSize ? qsTr("%1 öğrenci içinde").arg(page.stats.schoolSize) : "",
+                    page.stats.count > 1 && isFinite(page.stats.bestSchoolRank) ? qsTr("en iyi %1.").arg(page.stats.bestSchoolRank) : ""
+                ].filter(x => x).join(" • ")
+            }
+            StatTile {
+                label: qsTr("Sınav sayısı")
+                value: String(page.stats.count)
+            }
         }
 
         Text {
@@ -141,6 +173,7 @@ PageScaffold {
             Layout.fillWidth: true
             Layout.preferredHeight: 150
             values: page.basis.slice().reverse().map(e => Math.round(e.point))
+            labels: page.basis.slice().reverse().map(e => e.date)
         }
     }
 

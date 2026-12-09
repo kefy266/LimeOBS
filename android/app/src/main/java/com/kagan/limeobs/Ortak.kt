@@ -265,6 +265,13 @@ fun Avatar(ad: String, foto: ByteArray?, boyut: Dp = 56.dp) {
 fun basHarfler(ad: String) = ad.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }.ifBlank { "L" }
 
 /** "KAĞAN EFE" → "Kağan Efe" */
+/** Dakika cinsinden süre: 79 → "1 saat 19 dk", 120 → "2 saat", 45 → "45 dk" */
+fun sureMetni(dk: Long): String = when {
+    dk < 60 -> "$dk dk"
+    dk % 60 == 0L -> "${dk / 60} saat"
+    else -> "${dk / 60} saat ${dk % 60} dk"
+}
+
 fun guzelAd(ad: String) = ad.lowercase(java.util.Locale("tr")).split(' ').joinToString(" ") { s ->
     s.replaceFirstChar { it.titlecase(java.util.Locale("tr")) }
 }

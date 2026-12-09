@@ -405,7 +405,7 @@ private fun SimdiKarti(program: DersProgrami, simdi: LocalDateTime, git: () -> U
             val (b, s) = araliklar[suanki]!!
             val kalan = ChronoUnit.MINUTES.between(saat, s)
             baslik = "Şu an derstesin"; ana = guzelAd(suanki.ders); renk = Color(suanki.renk)
-            alt = "Bitmesine $kalan dk" + (sonraki?.let { " • Sonra: ${guzelAd(it.ders)}" } ?: " • Günün son dersi")
+            alt = "Bitmesine ${sureMetni(kalan)}" + (sonraki?.let { " • Sonra: ${guzelAd(it.ders)}" } ?: " • Günün son dersi")
             ilerleme = (ChronoUnit.SECONDS.between(b, saat).toFloat() / ChronoUnit.SECONDS.between(b, s).coerceAtLeast(1)).coerceIn(0f, 1f)
         }
         sonraki != null && bugunMu -> {
@@ -413,7 +413,7 @@ private fun SimdiKarti(program: DersProgrami, simdi: LocalDateTime, git: () -> U
             val dk = ChronoUnit.MINUTES.between(saat, b)
             baslik = if (dk <= 15) "Teneffüs" else "Sıradaki ders"
             ana = guzelAd(sonraki.ders); renk = Color(sonraki.renk)
-            alt = "${if (dk >= 60) "${dk / 60} sa ${dk % 60} dk" else "$dk dk"} sonra • ${guzelAd(sonraki.ogretmen)}"
+            alt = "${sureMetni(dk)} sonra • ${guzelAd(sonraki.ogretmen)}"
         }
         else -> {
             val gunAdi = GUN_ADLARI[gunNo - 1]

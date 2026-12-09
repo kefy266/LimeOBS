@@ -23,6 +23,12 @@ PageScaffold {
     readonly property int nowMinutes: now.getHours() * 60 + now.getMinutes()
     readonly property bool bagTime: nowMinutes >= 16 * 60 + 30 || nowMinutes < 8 * 60 + 30 || now.getDay() === 0 || now.getDay() === 6
 
+    // 79 → "1 saat 19 dk", 120 → "2 saat", 45 → "45 dk"
+    function duration(m) {
+        if (m < 60) return qsTr("%1 dk").arg(m)
+        const h = Math.floor(m / 60), r = m % 60
+        return r ? qsTr("%1 saat %2 dk").arg(h).arg(r) : qsTr("%1 saat").arg(h)
+    }
     function minutesOf(hhmm) {
         const p = hhmm.split(":")
         return Number(p[0]) * 60 + Number(p[1])
@@ -133,7 +139,7 @@ PageScaffold {
                 Text {
                     id: countText
                     anchors.centerIn: parent
-                    text: page.live ? qsTr("%1 dk").arg(page.live.minutes) : ""
+                    text: page.live ? page.duration(page.live.minutes) : ""
                     font.family: Theme.font
                     font.pixelSize: Theme.fontUi
                     font.weight: Font.Bold

@@ -82,8 +82,9 @@ jobs:
       #   https://github.com/<depo>/releases/download/android-guncel/LimeOBS-Android.apk
       # surum.json (uygulama içi otomatik güncelleme) yalnızca sabit imza anahtarıyla yüklenir; farklı
       # anahtarla imzalı APK telefonda güncelleme olarak kurulamayacağı için uygulama boşuna önermesin.
+      # Android main dalına taşındı: main'e her push ve sürüm etiketi güncelleme kanalına konur
       - name: Doğrudan indirme sürümüne yükle
-        if: github.ref == 'refs/heads/android'
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

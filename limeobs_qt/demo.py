@@ -105,17 +105,44 @@ def _exams(*a, **k):
     return [_exam(11, "LGS Deneme 1", 62, 401.25, 66.33, 71, 14, 9, 41),
             _exam(12, "LGS Deneme 2", 41, 428.6, 72.0, 76, 12, 6, 28),
             _exam(13, "LGS Deneme 3", 20, 447.9, 76.67, 80, 10, 4, 17),
-            _exam(14, "LGS Deneme 4", 6, 463.15, 80.33, 83, 8, 2, 9)]
+            _exam(14, "LGS Deneme 4", 6, 463.15, 80.33, 82, 5, 2, 9)]
+
+
+_TOPICS = [
+    ("TÜRKÇE", ["SÖZCÜKTE ANLAM", "CÜMLEDE ANLAM", "PARAGRAFTA ANA DÜŞÜNCE", "SÖZEL MANTIK", "FİİLİMSİLER"]),
+    ("MATEMATİK", ["ÇARPANLAR VE KATLAR", "ÜSLÜ İFADELER", "KAREKÖKLÜ İFADELER", "VERİ ANALİZİ", "OLASILIK"]),
+    ("DİN. KÜL.", ["KADER İNANCI", "ZEKAT VE SADAKA"]),
+    ("FEN VE TEKN.", ["MEVSİMLER VE İKLİM", "DNA VE GENETİK KOD", "BASINÇ", "MADDE VE ENDÜSTRİ"]),
+    ("SOSYAL BİL.", ["KÜLTÜR VE MİRAS", "ÜRETİM, DAĞITIM VE TÜKETİM"]),
+    ("Y.DİL", ["FRIENDSHIP", "TEEN LIFE"]),
+]
 
 
 def _report(eid, *a, **k):
+    import random
     q_counts = [20, 20, 10, 20, 10, 10]
+    averages = [13.4, 10.9, 7.1, 12.8, 7.4, 7.0]
     table = {11: [15, 14, 7, 14, 8, 8], 12: [16, 15, 8, 15, 8, 9], 13: [17, 16, 8, 16, 9, 9], 14: [18, 17, 9, 16, 9, 10]}
-    out = {}
+    rnd = random.Random(eid)
+    out = {"ogrSaySube": 28, "ogrSay": 164, "kitapcik": "AAAAAA", "O7": round(sum(averages), 2)}
+    subanal = []
     for i, (q, c) in enumerate(zip(q_counts, table.get(eid, table[14])), start=1):
         y = max(0, (q - c) // 2)
-        out.update({f"SR{i}": q, f"D{i}": c, f"Y{i}": y, f"N{i}": round(c - y / 3, 2)})
-    return {"data": out}
+        out.update({f"SR{i}": q, f"D{i}": c, f"Y{i}": y, f"N{i}": round(c - y / 3, 2), f"O{i}": averages[i - 1]})
+        # Cevap anahtarı ve işaretleme: büyük harf doğru, küçük harf yanlış, boşluk boş
+        key = "".join(rnd.choice("ABCD") for _ in range(q))
+        states = ["d"] * c + ["y"] * y + ["b"] * (q - c - y)
+        rnd.shuffle(states)
+        marks = "".join(kc if st == "d" else " " if st == "b" else rnd.choice([x for x in "abcd" if x != kc.lower()])
+                        for kc, st in zip(key, states))
+        out.update({f"SC{i}": key, f"OC{i}": marks})
+        lesson, names = _TOPICS[i - 1]
+        for j, name in enumerate(names):
+            part = states[j::len(names)]
+            dg, yn = part.count("d"), part.count("y")
+            subanal.append({"lesson": lesson, "konuAd": name, "SSay": len(part), "Dog": dg, "Yan": yn,
+                            "Bas": round(dg * 100 / len(part))})
+    return {"success": True, "data": out, "subanal": subanal}
 
 
 def _messages(*a, **k):

@@ -135,7 +135,7 @@ class LimeWidget : AppWidgetProvider() {
                     v.setTextViewText(R.id.widget_ana, guzelAd(suanki.ad))
                     val kalan = ChronoUnit.MINUTES.between(simdi.toLocalTime(), suanki.bitis)
                     val sonra = sonraki?.takeIf { it.first == bugun }?.second?.let { " • Sonra: ${guzelAd(it.ad)}" } ?: " • Günün son dersi"
-                    v.setTextViewText(R.id.widget_alt, "Bitmesine $kalan dk$sonra")
+                    v.setTextViewText(R.id.widget_alt, "Bitmesine ${sureMetni(kalan)}$sonra")
                 }
                 sonraki != null -> {
                     val (gun, d) = sonraki
@@ -151,7 +151,7 @@ class LimeWidget : AppWidgetProvider() {
                     )
                     v.setTextViewText(R.id.widget_ana, guzelAd(d.ad))
                     val dk = ChronoUnit.MINUTES.between(simdi, gun.atTime(d.baslangic))
-                    val ne = if (fark == 0L && dk < 120) "$dk dk sonra" else d.baslangic.toString()
+                    val ne = if (fark == 0L && dk < 120) "${sureMetni(dk)} sonra" else d.baslangic.toString()
                     v.setTextViewText(R.id.widget_alt, ne + if (d.ogretmen.isNotBlank()) " • ${guzelAd(d.ogretmen)}" else "")
                 }
                 else -> {

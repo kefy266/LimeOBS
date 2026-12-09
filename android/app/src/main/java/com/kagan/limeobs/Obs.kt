@@ -141,6 +141,34 @@ data class Sinav(
     val basari: Double,
     val genelSira: String,
     val sinifSira: String,
+    /** Deneme sınavının kimliği (karne için); taramalarda boş */
+    val kimlik: String = "",
+    /** Taramalarda listeyle gelen ders sonuçları (denemelerinki karneden ayrıca yüklenir) */
+    val dersler: List<DersSonucu> = emptyList(),
+)
+
+/** Soru soru sonuç: durum 'd' doğru, 'y' yanlış, 'b' boş, 'i' iptal */
+data class Cevap(val no: Int, val anahtar: String, val isaret: String, val durum: Char)
+
+data class DersSonucu(
+    val ad: String, val soru: Int, val dogru: Int, val yanlis: Int, val net: Double,
+    val ortalama: Double? = null, val cevaplar: List<Cevap> = emptyList(),
+) {
+    val bos get() = maxOf(0, soru - dogru - yanlis)
+}
+
+data class KonuSonucu(val ders: String, val ad: String, val soru: Int, val dogru: Int, val yanlis: Int, val oran: Int) {
+    val bos get() = maxOf(0, soru - dogru - yanlis)
+}
+
+/** Sınav karnesi: ders netleri (ortalamayla), cevap anahtarı ve konu analizi */
+data class SinavDetayi(
+    val ortalamaNet: Double?,
+    val sinifMevcut: Int,
+    val okulMevcut: Int,
+    val kitapcik: String,
+    val dersler: List<DersSonucu>,
+    val konular: List<KonuSonucu>,
 )
 
 data class DersBasari(val ders: String, val oran: Double)
@@ -634,6 +662,7 @@ class Obs private constructor(ctx: Context) {
                             dogru = s.optInt("dogru"), yanlis = s.optInt("yanlis"), bos = s.optInt("bos"),
                             soru = s.optInt("questionCount"), basari = s.optDouble("successRate", 0.0),
                             genelSira = s.optString("GD"), sinifSira = s.optString("SD"),
+                            kimlik = s.optString("examId"),
                         )
                     )
                 }
@@ -668,12 +697,35 @@ class Obs private constructor(ctx: Context) {
             val s = dizi.optJSONObject(i) ?: return@mapNotNull null
             fun top(on: String) = (1..10).sumOf { s.optString("$on$it").toIntOrNull() ?: 0 }
             val d = top("D"); val y = top("Y"); val ss = top("SS")
+            val dersler = (1..10).mapNotNull { n ->
+                val ad = s.optString("lesson$n").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val soru = s.optString("SS$n").toIntOrNull() ?: return@mapNotNull null
+                val dd = s.optString("D$n").toIntOrNull() ?: 0
+                val yy = s.optString("Y$n").toIntOrNull() ?: 0
+                DersSonucu(SinavKarnesi.dersAdi(ad), soru, dd, yy, Math.round((dd - yy / 3.0) * 100) / 100.0)
+            }
             Sinav(
                 ad = s.optString("sinavAd").trim(), tarih = s.optString("sinavTarih"), kategori = "Tarama",
                 puan = s.optString("Puan").toDoubleOrNull() ?: 0.0, net = Math.round((d - y / 3.0) * 100) / 100.0,
                 dogru = d, yanlis = y, bos = maxOf(0, ss - d - y), soru = ss,
                 basari = if (ss > 0) d * 100.0 / ss else 0.0, genelSira = s.optString("GD"), sinifSira = s.optString("SD"),
+                dersler = dersler,
             )
+        }
+    }
+
+    /** Sınavın ayrıntılı karnesi. Denemelerde examDashboard.php → getSchoolReport; taramalarda listedeki ders sonuçları. */
+    suspend fun sinavDetayi(s: Sinav): SinavDetayi = when {
+        ornekHesap -> OrnekHesap.sinavDetayi(s)
+        s.kimlik.isBlank() -> SinavDetayi(null, 0, 0, "", s.dersler, emptyList())
+        else -> onbellekli("karne_${s.kimlik}", 3600, false) {
+            oturumla {
+                val metin = post("$taban/require/examDashboard.php", mapOf("request" to "getSchoolReport", "examType" to "SBS", "examId" to s.kimlik))
+                if (!jsonMu(metin)) return@oturumla null
+                val o = JSONObject(metin)
+                if (!o.optBoolean("success")) return@oturumla null
+                SinavKarnesi.karneCoz(o)
+            }
         }
     }
 
@@ -853,6 +905,81 @@ class Obs private constructor(ctx: Context) {
                 p.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) -> p.replace("-", "").toLong()
                 else -> 0L
             }
+        }
+    }
+}
+
+/** Sınav karnesinin (getSchoolReport) ayrıştırılması */
+object SinavKarnesi {
+    /** Karnedeki ders sırası (SR/D/Y/N/O/SC/OC alanlarının numarası) */
+    val KARNE_DERSLERI = listOf("Türkçe", "Matematik", "Din Kültürü", "Fen Bilimleri", "Sosyal Bilgiler", "İngilizce")
+
+    fun dersAdi(ham: String): String {
+        val k = ham.lowercase(java.util.Locale("tr"))
+        return when {
+            k.startsWith("türkçe") -> "Türkçe"
+            k.startsWith("matematik") -> "Matematik"
+            k.startsWith("din") -> "Din Kültürü"
+            k.startsWith("fen") -> "Fen Bilimleri"
+            k.startsWith("sosyal") -> "Sosyal Bilgiler"
+            k.contains("inkılap") -> "İnkılap Tarihi"
+            k.startsWith("ingilizce") || k.startsWith("y.dil") || k.startsWith("yabancı") -> "İngilizce"
+            else -> guzelAd(ham.trim())
+        }
+    }
+
+    /** Anahtar ve işaretleme: büyük harf doğru, küçük harf yanlış, boşluk boş; anahtarda şık dışı harf iptal soru. */
+    fun cevaplar(anahtar: String, isaret: String): List<Cevap> = anahtar.mapIndexed { i, k0 ->
+        val k = k0.uppercaseChar()
+        val m = isaret.getOrNull(i) ?: ' '
+        when {
+            k !in 'A'..'E' -> Cevap(i + 1, "–", m.toString().trim().uppercase(), 'i')
+            m == ' ' || m == '-' || m == '*' -> Cevap(i + 1, k.toString(), "", 'b')
+            m.isUpperCase() && m == k -> Cevap(i + 1, k.toString(), m.toString(), 'd')
+            else -> Cevap(i + 1, k.toString(), m.uppercaseChar().toString(), 'y')
+        }
+    }
+
+    fun karneCoz(o: JSONObject): SinavDetayi {
+        val d = o.optJSONObject("data") ?: JSONObject()
+        fun sayi(k: String) = d.optString(k).replace(',', '.').toDoubleOrNull()
+        val dersler = KARNE_DERSLERI.mapIndexedNotNull { i, ad ->
+            val n = i + 1
+            val net = sayi("N$n") ?: return@mapIndexedNotNull null
+            val soru = sayi("SR$n")?.toInt() ?: 0
+            val anahtar = d.optString("SC$n")
+            DersSonucu(
+                ad, soru, sayi("D$n")?.toInt() ?: 0, sayi("Y$n")?.toInt() ?: 0, net, sayi("O$n"),
+                if (anahtar.isNotEmpty() && anahtar.length == soru) cevaplar(anahtar, d.optString("OC$n")) else emptyList(),
+            )
+        }
+        val konular = mutableListOf<KonuSonucu>()
+        o.optJSONArray("subanal")?.let { a ->
+            for (i in 0 until a.length()) {
+                val t = a.optJSONObject(i) ?: continue
+                val soru = t.optInt("SSay")
+                if (soru <= 0) continue
+                val dg = t.optInt("Dog")
+                konular.add(
+                    KonuSonucu(
+                        dersAdi(t.optString("lesson")), konuAdi(t.optString("konuAd")), soru, dg, t.optInt("Yan"),
+                        if (t.has("Bas")) t.optInt("Bas") else dg * 100 / soru,
+                    )
+                )
+            }
+        }
+        return SinavDetayi(
+            ortalamaNet = sayi("O7"), sinifMevcut = sayi("ogrSaySube")?.toInt() ?: 0, okulMevcut = sayi("ogrSay")?.toInt() ?: 0,
+            kitapcik = d.optString("kitapcik").trim().take(1), dersler = dersler, konular = konular,
+        )
+    }
+
+    /** "ANA DÜŞÜNCE (ANA FİKİR)" → "Ana Düşünce (Ana Fikir)" */
+    fun konuAdi(ham: String): String {
+        val tr = java.util.Locale("tr")
+        val kucuk = setOf("ve", "ile", "veya")
+        return Regex("""[\p{L}\p{N}]+""").replace(ham.trim().lowercase(tr)) { m ->
+            if (m.value in kucuk && m.range.first > 0) m.value else m.value.replaceFirstChar { it.titlecase(tr) }
         }
     }
 }
