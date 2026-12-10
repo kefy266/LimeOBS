@@ -275,15 +275,21 @@ PageScaffold {
 
     // --- Yaklaşan tatiller
     SectionCard {
+        id: holidaysCard
         visible: page.ready && page.pageData.upcomingHolidays.length > 0
         title: qsTr("Yaklaşan tatiller")
         iconName: "calendar"
+        // Tarih sütunu en uzun tarihe göre ortak: "1 Ocak" ile "25 Ocak – 5 Şubat" satırlarında adlar aynı hizada başlar
+        FontMetrics { id: holidayMetrics; font.family: Theme.font; font.pixelSize: Theme.fontSmall }
+        readonly property real holidayLeadWidth: page.ready ? Math.max(92, Math.min(170, Math.ceil(Math.max(0,
+            ...page.pageData.upcomingHolidays.map(h => holidayMetrics.advanceWidth(h.date))) + 2))) : 92
         Repeater {
             model: page.ready ? page.pageData.upcomingHolidays : []
             delegate: ListRow {
                 required property var modelData
                 required property int index
                 showDivider: index > 0
+                leadWidth: holidaysCard.holidayLeadWidth
                 lead: modelData.date
                 title: modelData.name
             }

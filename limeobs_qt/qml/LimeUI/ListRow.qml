@@ -5,6 +5,8 @@ import QtQuick.Layouts
 Item {
     id: root
     property string lead
+    // >= 0 ise tarih sütunu bu genişlikte (aynı karttaki satırlar hizalı kalsın diye ortak verilir)
+    property real leadWidth: -1
     property string title
     property string subtitle
     property string trailing
@@ -34,7 +36,7 @@ Item {
             visible: root.lead.length > 0
             // Tarih aralıkları ("25 Ocak – 5 Şubat") sabit 92 px alana sığmayınca
             // başlıkla üst üste biniyordu. Kısa etiketleri bozmayıp gerektiğinde genişle.
-            Layout.preferredWidth: Math.max(92, Math.min(160, implicitWidth))
+            Layout.preferredWidth: root.leadWidth >= 0 ? root.leadWidth : Math.max(92, Math.min(160, implicitWidth))
             text: root.lead
             font.family: Theme.font
             font.pixelSize: Theme.fontSmall
