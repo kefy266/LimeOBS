@@ -126,6 +126,32 @@ def _is_date_text(txt):
     return any(m in low.split() for m in MONTH_NAMES_TR)
 
 
+def _drop_tightening_kerns(page, reader):
+    """
+    TJ dizilerindeki pozitif sayılar harfleri birbirine yaklaştırır (AV, VA, TA gibi kerning çiftleri).
+    pypdf ise sayının mutlak değerine bakıp büyük olanları boşluk sayar; Aralık 2026 PDF'inde bu +132'ye
+    çıktığı için 'KA VURMA', 'HELV ASI', 'TA VUK' çıkıyordu. Gerçek kelime arası hiçbir zaman pozitif
+    olmadığından metin çıkarmadan önce bunlar atılır (negatif, aralık açan değerler kalır).
+    Akış yeniden yazılmaz: ayrıştırılmış işlemler (dizgiler ham bayt) sayfaya yerleştirilir.
+    """
+    try:
+        from pypdf.generic import ContentStream, FloatObject, NameObject, NumberObject
+        cs = ContentStream(page.get_contents(), reader, "bytes")
+        changed = False
+        for operands, op in cs.operations:
+            if op != b"TJ" or not operands or not isinstance(operands[0], list):
+                continue
+            arr = operands[0]
+            keep = [x for x in arr if not (isinstance(x, (FloatObject, NumberObject)) and float(x) > 0)]
+            if len(keep) != len(arr):
+                arr[:] = keep
+                changed = True
+        if changed:
+            page[NameObject("/Contents")] = cs
+    except Exception as exc:  # düzeltme yapılamazsa ayrıştırma eski yolla sürer
+        print(f"Yemek listesi kerning düzeltmesi atlandı: {exc}")
+
+
 def parse_food_menu(pdf_bytes):
     """
     Okulun yemek listesi PDF dosyasını dinamik olarak gün gün ve yemek yemek ayrıştırır.
@@ -143,6 +169,7 @@ def parse_food_menu(pdf_bytes):
         all_weeks = []
 
         for p_idx, page in enumerate(reader.pages):
+            _drop_tightening_kerns(page, reader)
             items = []
             def visitor(text, cm, tm, font_dict, font_size):
                 if text.strip():
