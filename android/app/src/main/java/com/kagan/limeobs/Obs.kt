@@ -145,7 +145,12 @@ data class Sinav(
     val kimlik: String = "",
     /** Taramalarda listeyle gelen ders sonuçları (denemelerinki karneden ayrıca yüklenir) */
     val dersler: List<DersSonucu> = emptyList(),
+    /** ODS'te sonucu henüz yayınlanmamış sınavlar false */
+    val yayinlandi: Boolean = true,
 )
+
+/** ODS derecesi: Türkiye / il / ilçe / kurum / şube sırası ve o gruptaki öğrenci sayısı (bilinmiyorsa 0) */
+data class Derece(val ad: String, val sira: Int, val toplam: Int)
 
 /** Soru soru sonuç: durum 'd' doğru, 'y' yanlış, 'b' boş, 'i' iptal */
 data class Cevap(val no: Int, val anahtar: String, val isaret: String, val durum: Char)
@@ -169,6 +174,8 @@ data class SinavDetayi(
     val kitapcik: String,
     val dersler: List<DersSonucu>,
     val konular: List<KonuSonucu>,
+    val dereceler: List<Derece> = emptyList(),
+    val puan: Double = 0.0,
 )
 
 data class DersBasari(val ders: String, val oran: Double)
@@ -214,6 +221,8 @@ class Obs private constructor(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("limeobs", Context.MODE_PRIVATE)
     private val cevrimdisiKlasor = java.io.File(ctx.filesDir, "cevrimdisi")
     private val kasa = Kasa(ctx)
+    /** Akbim ODS (yayınevi/kurum denemeleri) bağlantısı */
+    val ods = OdsBaglanti(kasa)
     private val cerez = KaliciCerez(prefs)
     private val girisKilidi = Mutex()
 
@@ -442,6 +451,7 @@ class Obs private constructor(ctx: Context) {
             return
         }
         cerez.temizle()
+        ods.kaldir()
         kasa.sil()
         onbellegiTemizle()
         cevrimdisiVerileriSil()
@@ -650,6 +660,7 @@ class Obs private constructor(ctx: Context) {
                 }
             }
             val taramalar = async { runCatching { taramaSinavlari() }.getOrDefault(emptyList()) }
+            val odsSinavlari = async { if (ods.bagli) runCatching { ods.sinavlar() }.getOrDefault(emptyList()) else emptyList() }
             val o = denemeler.await()
             val liste = mutableListOf<Sinav>()
             o.optJSONArray("exams")?.let {
@@ -668,6 +679,7 @@ class Obs private constructor(ctx: Context) {
                 }
             }
             liste.addAll(taramalar.await())
+            liste.addAll(odsSinavlari.await())
             val kpi = o.optJSONObject("kpi")
             fun ders(j: JSONObject?) = j?.let { DersBasari(it.optString("lesson"), it.optDouble("successRate", 0.0)) }
             val dersler = mutableListOf<DersBasari>()
@@ -717,6 +729,7 @@ class Obs private constructor(ctx: Context) {
     /** Sınavın ayrıntılı karnesi. Denemelerde examDashboard.php → getSchoolReport; taramalarda listedeki ders sonuçları. */
     suspend fun sinavDetayi(s: Sinav): SinavDetayi = when {
         ornekHesap -> OrnekHesap.sinavDetayi(s)
+        s.kimlik.startsWith("ods:") -> ods.detay(s.kimlik) ?: throw IOException("Bu sınavın sonucu henüz yayınlanmamış.")
         s.kimlik.isBlank() -> SinavDetayi(null, 0, 0, "", s.dersler, emptyList())
         else -> onbellekli("karne_${s.kimlik}", 3600, false) {
             oturumla {

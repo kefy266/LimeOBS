@@ -93,6 +93,15 @@ class Kasa(ctx: Context) {
         sifrele("pc_iv", "pc_veri", dizi.toString())
     }
 
+    /** Akbim ODS bağlantısı (JSON: adres, il, kurum, kurumAd, seviye, numara); çıkışta sil() ile birlikte gider */
+    fun odsYaz(json: String) = sifrele("ods_iv", "ods_veri", json)
+
+    fun odsOku(): String? = coz("ods_iv", "ods_veri")
+
+    fun odsSil() {
+        prefs.edit().remove("ods_iv").remove("ods_veri").apply()
+    }
+
     fun sil() {
         prefs.edit().clear().apply()
     }

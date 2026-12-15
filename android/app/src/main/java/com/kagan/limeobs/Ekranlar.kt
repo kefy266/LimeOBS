@@ -412,7 +412,10 @@ private fun EkSatiri(odevId: Int, ek: EkDosya) {
 fun SinavlarEkrani() {
     val obs = Obs.al(LocalContext.current)
     var secili by remember { mutableStateOf<Sinav?>(null) }
-    Yukle(anahtar = "sinavlar", yukle = { obs.sinavlar(it) }) { oz ->
+    var odsAcik by remember { mutableStateOf(false) }
+    var odsSurum by remember { mutableStateOf(0) }  // bağlanınca/kaldırınca liste yeniden yüklensin
+    Yukle(anahtar = "sinavlar$odsSurum", yukle = { obs.sinavlar(it) }) { oz ->
+        item { OdsKarti(obs, bagla = { odsAcik = true }, kaldirildi = { obs.onbellegiTemizle(); odsSurum++ }) }
         if (oz.sinavlar.isEmpty()) {
             item { BosDurum("Henüz sınav yok", "Girdiğin deneme ve tarama sınavları burada görünecek.") }
             return@Yukle
@@ -456,11 +459,16 @@ fun SinavlarEkrani() {
             }
         }
         item { BolumBasligi("Tüm sınavlar", "Cevap anahtarı ve konu analizi için sınava dokun") }
-        items(oz.sinavlar) { s -> SinavKarti(s) { secili = s } }
+        items(oz.sinavlar) { s -> SinavKarti(s) { if (s.yayinlandi) secili = s } }
     }
     secili?.let { s ->
         ModalBottomSheet(onDismissRequest = { secili = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             SinavDetaySayfasi(s)
+        }
+    }
+    if (odsAcik) {
+        ModalBottomSheet(onDismissRequest = { odsAcik = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            OdsBaglaSayfasi(obs.ods) { odsAcik = false; obs.onbellegiTemizle(); odsSurum++ }
         }
     }
 }
@@ -531,18 +539,26 @@ private fun SinavKarti(s: Sinav, tikla: () -> Unit) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Rozet(s.kategori, renk = if (s.kategori == "Deneme") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer)
+                    Rozet(s.kategori, renk = when (s.kategori) {
+                        "Deneme" -> MaterialTheme.colorScheme.primaryContainer
+                        "ODS" -> MaterialTheme.colorScheme.secondaryContainer
+                        else -> MaterialTheme.colorScheme.tertiaryContainer
+                    })
                     Rozet(s.tarih)
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(s.ad, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (!s.yayinlandi) Text("Sonuç henüz yayınlanmamış", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (!s.yayinlandi) return@Row
             Spacer(Modifier.width(10.dp))
             Column(horizontalAlignment = Alignment.End) {
                 Text("%.2f".format(s.puan), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
                 Text("puan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (!s.yayinlandi) return@Kart
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Sayi("Net", "%.2f".format(s.net), Modifier.weight(1f))

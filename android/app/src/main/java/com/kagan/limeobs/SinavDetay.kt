@@ -83,6 +83,11 @@ fun SinavDetaySayfasi(s: Sinav) {
             Kutucuk("Okul", s.genelSira.takeIf { it.isNotBlank() && it != "0" && it != "null" } ?: "–",
                 d?.okulMevcut?.takeIf { it > 0 }?.let { "/ $it" }, Modifier.weight(1f))
         }
+        // ODS: Türkiye / il / ilçe / kurum / şube dereceleri
+        if (!d?.dereceler.isNullOrEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            DereceSatiri(d!!.dereceler)
+        }
         Spacer(Modifier.height(14.dp))
         when {
             d != null -> {
@@ -106,6 +111,16 @@ fun SinavDetaySayfasi(s: Sinav) {
             }
             hata != null -> Text(hata!!, color = MaterialTheme.colorScheme.error)
             else -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DereceSatiri(dereceler: List<Derece>) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        dereceler.forEach { r ->
+            Rozet(if (r.toplam > 0) "${r.ad}: ${r.sira} / ${r.toplam}" else "${r.ad}: ${r.sira}")
         }
     }
 }
