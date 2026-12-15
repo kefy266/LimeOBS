@@ -374,6 +374,9 @@ class Obs private constructor(ctx: Context) {
 
     val kayitliGirisVar: Boolean get() = kasa.oku() != null
 
+    /** OBS hesabı olmadan yalnızca Akbim ODS ile giriş (giriş ekranındaki "Akbim ODS ile giriş yap"). */
+    val odsGirisi: Boolean get() = !ornekHesap && !kayitliGirisVar && ods.bagimsiz
+
     /** Örnek hesap açık mı (uydurma veriler; ağa çıkılmaz, kayıtlı girişe dokunulmaz). Uygulama kapanınca kapanır. */
     @Volatile
     var ornekHesap = false
@@ -408,6 +411,7 @@ class Obs private constructor(ctx: Context) {
             return Jsoup.parse(m.ifBlank { "Giriş başarısız. T.C. kimlik numarası veya şifre hatalı." }).text()
         }
         kasa.yaz(tc, sifre)
+        if (ods.bagimsiz) ods.bagimsiziBirak()  // yalnız-ODS girişi varsa artık bu OBS hesabına bağlı
         oturumDurumu()
         return null
     }
@@ -648,7 +652,9 @@ class Obs private constructor(ctx: Context) {
             ?: throw IOException("Dosya sunucudan indirilemedi.")
     }
 
-    suspend fun sinavlar(zorla: Boolean = false): SinavOzeti = if (ornekHesap) OrnekHesap.sinavlar() else onbellekli("sinavlar", 300, zorla) {
+    suspend fun sinavlar(zorla: Boolean = false): SinavOzeti = if (ornekHesap) OrnekHesap.sinavlar()
+    else if (odsGirisi) odsSinavOzeti(zorla)
+    else onbellekli("sinavlar", 300, zorla) {
         coroutineScope {
             val denemeler = async {
                 oturumla {
@@ -694,6 +700,14 @@ class Obs private constructor(ctx: Context) {
                 dersler = dersler,
             )
         }
+    }
+
+    /** Yalnız-ODS girişinde Sınavlar ekranı: OBS'e hiç istek gitmez. */
+    private suspend fun odsSinavOzeti(zorla: Boolean): SinavOzeti = onbellekli("ods_sinavlar", 300, zorla) {
+        val liste = ods.sinavlar().sortedByDescending { tarihSayi(it.tarih) }
+        val puanlar = liste.filter { it.yayinlandi && it.puan > 0 }.map { it.puan }
+        SinavOzeti(liste, puanlar.takeIf { it.isNotEmpty() }?.average(), puanlar.firstOrNull(),
+            if (puanlar.size >= 2) puanlar[0] - puanlar[1] else null, null, null, emptyList())
     }
 
     private suspend fun taramaSinavlari(): List<Sinav> {

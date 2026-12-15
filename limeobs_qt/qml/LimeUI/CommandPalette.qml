@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import LimeBackend
 
 Dialog {
     id: root
@@ -29,11 +30,12 @@ Dialog {
         { page: "teachers", icon: "user", title: qsTr("Öğretmenlerim"), detail: qsTr("Öğretmen listesi ve iletişim") },
         { page: "profile", icon: "user", title: qsTr("Profil ve Ayarlar"), detail: qsTr("Hesap, tema ve bildirimler") }
     ]
-    property var results: commands
+    readonly property var available: App.odsOnly ? commands.filter(c => c.page === "exams") : commands
+    property var results: available
 
     function refresh() {
         const q = search.text.trim().toLocaleLowerCase()
-        results = !q ? commands : commands.filter(c =>
+        results = !q ? available : available.filter(c =>
             (c.title + " " + c.detail + " " + c.page).toLocaleLowerCase().indexOf(q) >= 0)
         resultList.currentIndex = results.length ? 0 : -1
     }

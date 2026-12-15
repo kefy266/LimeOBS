@@ -79,6 +79,8 @@ class MainActivity : ComponentActivity() {
             LimeTema {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     var girisli by remember { mutableStateOf(obs.kayitliGirisVar) }
+                    // OBS hesabı olmadan yalnızca Akbim ODS ile giriş
+                    var odsli by remember { mutableStateOf(obs.odsGirisi) }
                     // Kayıtlı hesapla açılışta kısa karşılama animasyonu; panel arkada yüklenmeye başlar
                     var acilis by remember { mutableStateOf(obs.kayitliGirisVar && savedInstanceState == null) }
                     LaunchedEffect(Unit) { if (acilis) { kotlinx.coroutines.delay(1500); acilis = false } }
@@ -90,8 +92,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-                        AnimatedContent(girisli, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "giris") { acik ->
-                            if (acik) {
+                        AnimatedContent(if (girisli) 1 else if (odsli) 2 else 0, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "giris") { ekran ->
+                            if (ekran == 2) {
+                                OdsYalnizEkran(obs, obsBagla = { odsli = false }, cikis = { obs.cikisYap(); odsli = false })
+                            } else if (ekran == 1) {
                                 GuncellemeDenetleyici()
                                 AnaIskelet(cikis = {
                                     obs.cikisYap()
@@ -99,7 +103,7 @@ class MainActivity : ComponentActivity() {
                                     girisli = false
                                 })
                             } else {
-                                GirisEkrani { girisli = true }
+                                GirisEkrani(odsBasarili = { obs.onbellegiTemizle(); odsli = true }) { odsli = false; girisli = true }
                             }
                         }
                         androidx.compose.animation.AnimatedVisibility(
@@ -121,8 +125,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun GirisEkrani(basarili: () -> Unit) {
+fun GirisEkrani(odsBasarili: () -> Unit = {}, basarili: () -> Unit) {
     val obs = Obs.al(LocalContext.current)
     val kapsam = rememberCoroutineScope()
     var adres by remember { mutableStateOf(obs.adres.removePrefix("https://")) }
@@ -131,6 +136,8 @@ fun GirisEkrani(basarili: () -> Unit) {
     var goster by remember { mutableStateOf(false) }
     var bekliyor by remember { mutableStateOf(false) }
     var hata by remember { mutableStateOf<String?>(null) }
+    var odsAcik by remember { mutableStateOf(false) }
+    val odsKayitli = remember { obs.ods.bagimsiz }
 
     fun giris() {
         if (tc.isBlank() || sifre.isBlank() || bekliyor) return
@@ -204,6 +211,15 @@ fun GirisEkrani(basarili: () -> Unit) {
             if (bekliyor) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             else Text("Giriş yap", fontWeight = FontWeight.SemiBold)
         }
+        // Akbim ODS (yayınevi/kurum denemeleri): OBS hesabı olmadan yalnızca sınav sonuçları
+        androidx.compose.material3.OutlinedButton(
+            onClick = { if (odsKayitli) odsBasarili() else odsAcik = true }, enabled = !bekliyor,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+        ) { Text(if (odsKayitli) "ODS hesabınla devam et" else "Akbim ODS ile giriş yap") }
+        if (odsKayitli) Text(
+            "OBS'e giriş yaparsan ODS sınavların da OBS hesabına bağlanır.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
         // Okul hesabı olmayanlar için uydurma verilerle örnek hesap
         androidx.compose.material3.TextButton(
             onClick = { obs.ornekHesabiAc(); basarili() }, enabled = !bekliyor,
@@ -217,5 +233,11 @@ fun GirisEkrani(basarili: () -> Unit) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
+    }
+    if (odsAcik) {
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { odsAcik = false },
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) { OdsBaglaSayfasi(obs.ods, girisIcin = true) { odsAcik = false; odsBasarili() } }
     }
 }

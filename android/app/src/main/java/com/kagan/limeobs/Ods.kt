@@ -50,6 +50,16 @@ class OdsBaglanti(private val kasa: Kasa) {
 
     val bagli get() = bilgi != null
 
+    /** OBS hesabı olmadan, giriş ekranından yalnızca ODS ile girildi mi (uygulama yalnız ODS sınavlarını gösterir). */
+    val bagimsiz: Boolean
+        get() = runCatching { JSONObject(kasa.odsOku() ?: return false).optBoolean("bagimsiz") }.getOrDefault(false)
+
+    /** OBS girişi yapılınca ODS bu hesaba bağlanır: bağımsız işareti kalkar. */
+    fun bagimsiziBirak() {
+        val o = runCatching { JSONObject(kasa.odsOku() ?: return) }.getOrNull() ?: return
+        kasa.odsYaz(o.put("bagimsiz", false).toString())
+    }
+
     // ---------------------------------------------------------------- herkese açık uçlar
 
     suspend fun iller(adres: String): List<Secenek> = withContext(Dispatchers.IO) {
@@ -81,7 +91,7 @@ class OdsBaglanti(private val kasa: Kasa) {
         girisli = true
     }
 
-    suspend fun bagla(adres: String, il: String, kurum: String, kurumAd: String, seviye: String, numara: String) = withContext(Dispatchers.IO) {
+    suspend fun bagla(adres: String, il: String, kurum: String, kurumAd: String, seviye: String, numara: String, bagimsiz: Boolean = false) = withContext(Dispatchers.IO) {
         kilit.withLock {
             val b = Bilgi(temizAdres(adres), il, kurum, kurumAd, seviye, numara.trim())
             if (b.il.isBlank() || b.kurum.isBlank() || b.seviye.isBlank() || b.numara.isBlank()) throw OdsHatasi("İl, kurum, sınıf seviyesi ve numara gerekli.")
@@ -89,7 +99,7 @@ class OdsBaglanti(private val kasa: Kasa) {
             girisli = false
             girisYap(b)
             kasa.odsYaz(JSONObject().put("adres", b.adres).put("il", b.il).put("kurum", b.kurum).put("kurumAd", b.kurumAd)
-                .put("seviye", b.seviye).put("numara", b.numara).toString())
+                .put("seviye", b.seviye).put("numara", b.numara).put("bagimsiz", bagimsiz).toString())
             sonuclar.clear()
         }
     }

@@ -99,6 +99,8 @@ class Backend(QObject):
     _resultReady = Signal(str, "QVariant")
     odsLinkFinished = Signal(bool, str)   # ODS hesabı bağlandı mı, hata metni
     odsChanged = Signal()                 # bağlantı açıldı/kapandı: arayüz "ods" sayfasını yeniler
+    odsModeChanged = Signal()             # yalnız-ODS modu açıldı/kapandı
+    _odsSignedIn = Signal()
     _loginResult = Signal(bool, str)
     _qrReceived = Signal("QVariantMap")
     _qrFailed = Signal(str)
@@ -119,6 +121,8 @@ class Backend(QObject):
         self._linked_device = qr_login.kaydi_oku(self._root)
         self._ods = ods.Ods(self._root)
         self._ods_form = {}
+        self._ods_only = False   # OBS hesabı olmadan yalnızca Akbim ODS ile giriş
+        self._odsSignedIn.connect(self._enter_ods_only)
         self._qr_state = ""      # "", "bekliyor", "alindi", "suresi-doldu", "hata"
         self._qr_message = ""
         self._qrReceived.connect(self._on_qr_received)
@@ -298,6 +302,9 @@ class Backend(QObject):
     @Slot()
     def tryAutoLogin(self):
         """Kayıtlı oturum ya da anahtarlıktaki bilgilerle sessizce giriş dener."""
+        if self._ods.standalone:
+            self._enter_ods_only()
+            return
         if not akbim_api.BASEURL:
             return  # okul adresi henüz girilmemiş: giriş ekranı
         self._set_busy(True)
@@ -397,6 +404,9 @@ class Backend(QObject):
         self.refresh("home")
         if demo.active():
             return
+        if self._ods.standalone:
+            self._ods.remember(standalone=False)  # ODS artık bu OBS hesabına bağlı
+            self.odsModeChanged.emit()
         if telegram_notify.is_linked():
             self._tg_timer.start()
             QTimer.singleShot(60_000, self._telegram_check)
@@ -405,6 +415,17 @@ class Backend(QObject):
 
     @Slot()
     def logout(self):
+        if self._ods_only:
+            self._ods.config["standalone"] = False  # giriş ekranı "ODS ile devam et"i göstermesin
+            threading.Thread(target=self._ods.unlink, daemon=True).start()
+            self._ods_only = False
+            self._data.clear()
+            self._profile = {}
+            self._logged_in = False
+            self.loggedInChanged.emit()  # önce kabuk kapansın, sonra mod değişsin (OBS sayfaları istek atmasın)
+            self.odsModeChanged.emit()
+            self.profileChanged.emit()
+            return
         if demo.active():
             demo.disable()
             self.demoChanged.emit()
@@ -770,6 +791,8 @@ class Backend(QObject):
         loader = getattr(self, f"_load_{name}", None)
         if loader is None or name in self._loading:
             return
+        if self._ods_only and name not in ("ods", "ods_cities", "ods_schools", "exams"):
+            return  # yalnız-ODS modunda OBS'e istek gitmez
         self._loading.add(name)
         self.loadingChanged.emit()
 
@@ -791,6 +814,13 @@ class Backend(QObject):
                 self._tg_timer.start()
             elif not linked and self._tg_timer.isActive():
                 self._tg_timer.stop()
+        if name == "ods" and self._ods_only and (result or {}).get("linked"):
+            changed = {k: v for k, v in (("name", result.get("student")), ("kurumName", result.get("school")))
+                       if v and v != self._ods.config.get(k)}
+            if changed:
+                self._ods.remember(**changed)
+            self._profile = self._ods_profile()
+            self.profileChanged.emit()
         if name == "profile":
             if not (result or {}).get("error"):
                 self._profile = result or {}
@@ -1083,6 +1113,8 @@ class Backend(QObject):
         return out
 
     def _load_exams(self):
+        if self._ods_only:
+            return {"exams": []}
         return {"exams": list(reversed(self._exam_records()))}
 
     # ------------------------------------------------------------------ Akbim ODS (yayınevi sınavları)
@@ -1096,6 +1128,7 @@ class Backend(QObject):
         with ThreadPoolExecutor(max_workers=4) as pool:
             results = list(pool.map(lambda e: self._ods.result(e["id"]), idx["exams"]))
         exams = []
+        student = next((" ".join((d.get("nameSurname") or "").split()) for d in results if d and d.get("nameSurname")), "")
         for e, data in zip(idx["exams"], results):
             rec = {"id": f"ods-{e['id']}", "name": tr_title(e["name"]), "kind": "ods", "period": tr_title(e["period"]),
                    "date": fmt_short(e["date"]) if e["date"] else "", "sort": e["date"].isoformat() if e["date"] else "",
@@ -1114,7 +1147,8 @@ class Backend(QObject):
                            classSize=ranks.get("Şube", {}).get("of", 0), schoolSize=ranks.get("Kurum", {}).get("of", 0))
             exams.append(rec)
         exams.sort(key=lambda x: x["sort"], reverse=True)
-        return {"linked": True, "url": self._ods.url, "school": idx["school"], "city": idx["city"], "exams": exams}
+        return {"linked": True, "url": self._ods.url, "school": tr_title(idx["school"]), "city": tr_title(idx["city"]), "exams": exams,
+                "student": tr_title(student) if student else ""}
 
     def _load_ods_cities(self):
         return {"items": self._ods.cities(self._ods_form.get("url"))}
@@ -1134,11 +1168,14 @@ class Backend(QObject):
         self._ods_form = {"url": url, "city": city}
         self.refresh("ods_schools")
 
-    @Slot(str, str, str, str, str, str)
-    def odsLink(self, url, city, kurum, kurum_name, level, number):
+    @Slot(str, str, str, str, str, str, bool)
+    def odsLink(self, url, city, kurum, kurum_name, level, number, sign_in=False):
+        """ODS hesabını bağlar. sign_in: giriş ekranından, OBS hesabı olmadan yalnızca ODS ile giriş."""
         def worker():
             try:
                 self._ods.link(url, city, kurum, kurum_name, level, number)
+                if sign_in:
+                    self._ods.remember(standalone=True)
                 ok, msg = True, ""
             except ods.OdsError as e:
                 ok, msg = False, str(e)
@@ -1146,9 +1183,59 @@ class Backend(QObject):
                 print(f"[LimeOBS] ODS bağlantı hatası: {type(e).__name__}: {e}")
                 ok, msg = False, "ODS sunucusuna bağlanılamadı."
             self.odsLinkFinished.emit(ok, msg)
-            if ok:
+            if ok and sign_in:
+                self._odsSignedIn.emit()
+            elif ok:
                 self.odsChanged.emit()
         threading.Thread(target=worker, daemon=True).start()
+
+    def _ods_profile(self):
+        c = self._ods.config
+        name = c.get("name") or "ODS öğrencisi"
+        level = c.get("level")
+        return {"name": name, "initial": name[:1], "school": c.get("kurumName") or "Akbim ODS",
+                "subtitle": " • ".join(x for x in ("Akbim ODS", level and f"{level}. sınıf") if x), "fields": []}
+
+    def _enter_ods_only(self):
+        """OBS hesabı olmadan yalnızca ODS sınavlarıyla açılır."""
+        if not self._ods.standalone:
+            return
+        self._ods_only = True
+        self._data.clear()
+        self._profile = self._ods_profile()
+        self._logged_in = True
+        self.odsModeChanged.emit()
+        self.profileChanged.emit()
+        self.loggedInChanged.emit()
+        self.refresh("ods")
+
+    def _get_ods_only(self):
+        return self._ods_only
+
+    odsOnly = Property(bool, _get_ods_only, notify=odsModeChanged)
+
+    def _get_ods_saved(self):
+        return self._ods.standalone
+
+    odsSaved = Property(bool, _get_ods_saved, notify=odsModeChanged)
+
+    @Slot()
+    def odsJoinObs(self):
+        """Yalnız-ODS modundan OBS giriş ekranına geçer; ODS bağlantısı korunur ve OBS girişi başarılı olunca birleşir."""
+        if not self._ods_only:
+            return
+        self._ods_only = False
+        self._data.clear()
+        self._profile = {}
+        self._logged_in = False
+        self.loggedInChanged.emit()  # önce kabuk kapansın, sonra mod değişsin (OBS sayfaları istek atmasın)
+        self.odsModeChanged.emit()
+        self.profileChanged.emit()
+
+    @Slot()
+    def odsResume(self):
+        """Giriş ekranından kayıtlı yalnız-ODS hesabıyla devam eder."""
+        self._enter_ods_only()
 
     @Slot()
     def odsUnlink(self):

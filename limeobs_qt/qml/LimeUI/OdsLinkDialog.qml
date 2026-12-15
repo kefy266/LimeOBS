@@ -14,6 +14,8 @@ Popup {
     padding: 24
     closePolicy: Popup.CloseOnEscape
 
+    // signIn: giriş ekranından, OBS hesabı olmadan yalnızca ODS ile giriş
+    property bool signIn: false
     property string url: "okul.ozdebir.net"
     property string city: ""
     property string kurum: ""
@@ -136,7 +138,7 @@ Popup {
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
-                text: qsTr("ODS hesabını bağla")
+                text: root.signIn ? qsTr("Akbim ODS ile giriş yap") : qsTr("ODS hesabını bağla")
                 font.family: Theme.font
                 font.pixelSize: Theme.fontTitle
                 font.weight: Font.DemiBold
@@ -263,11 +265,11 @@ Popup {
             OButton {
                 id: linkBtn
                 variant: "primary"
-                text: root.working ? qsTr("Bağlanıyor…") : qsTr("Bağla")
+                text: root.working ? qsTr("Bağlanıyor…") : root.signIn ? qsTr("Giriş yap") : qsTr("Bağla")
                 enabled: !root.working && root.city && root.kurum && root.level && number.text.trim().length > 0
                 onClicked: {
                     root.error = ""; root.working = true
-                    App.odsLink(root.url, root.city, root.kurum, root.kurumName, root.level, number.text.trim())
+                    App.odsLink(root.url, root.city, root.kurum, root.kurumName, root.level, number.text.trim(), root.signIn)
                 }
             }
         }

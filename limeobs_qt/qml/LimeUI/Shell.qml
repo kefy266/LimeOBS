@@ -1,11 +1,14 @@
 import QtQuick
 import QtQuick.Layouts
+import LimeBackend
 
 // Giriş sonrası ana düzen: kenar çubuğu + sayfalar.
 RowLayout {
     id: root
     spacing: 0
+    // Yalnız-ODS girişinde (OBS hesabı yok) yalnızca sınavlar sayfası vardır
     property string current: "home"
+    Component.onCompleted: if (App.odsOnly) current = "exams"
     property bool sidebarOpen: true
     readonly property var pages: ["home", "assistant", "schedule", "homework", "exams", "food", "messages", "profile",
                                   "etut", "attendance", "classical", "library", "announcements", "teachers"]

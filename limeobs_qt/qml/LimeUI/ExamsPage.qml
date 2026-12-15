@@ -10,7 +10,7 @@ PageScaffold {
     title: qsTr("Sınavlar")
     subtitle: qsTr("Sınavları seçerek ortalamalarını görebilirsin")
 
-    property string filter: "deneme"
+    property string filter: App.odsOnly ? "ods" : "deneme"
     property var selected: ({})
     property var detailExam: null
 
@@ -85,6 +85,7 @@ PageScaffold {
         Layout.fillWidth: true
         spacing: 10
         Segmented {
+            visible: !App.odsOnly
             model: [{ value: "deneme", label: qsTr("Denemeler") }, { value: "tarama", label: qsTr("Taramalar (DAS)") },
                     { value: "ods", label: qsTr("ODS") }, { value: "all", label: qsTr("Tümü") }]
             value: page.filter
@@ -149,10 +150,16 @@ PageScaffold {
                 onClicked: App.refresh("ods")
             }
             OButton {
-                visible: page.odsLinked
+                visible: page.odsLinked && !App.odsOnly
                 variant: "ghost"
                 text: qsTr("Bağlantıyı kaldır")
                 onClicked: App.odsUnlink()
+            }
+            OButton {
+                visible: App.odsOnly
+                variant: "ghost"
+                text: qsTr("Okul OBS hesabını da bağla")
+                onClicked: App.odsJoinObs()
             }
             OButton {
                 visible: !page.odsLinked && !(page.odsData && page.odsData.demo)

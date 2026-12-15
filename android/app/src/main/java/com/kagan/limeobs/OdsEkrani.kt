@@ -1,6 +1,8 @@
 package com.kagan.limeobs
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +46,7 @@ import java.util.Locale
 /** Sınavlar ekranının başındaki Akbim ODS kartı: bağlı değilse bağla düğmesi, bağlıysa kurum ve kaldır. */
 @Composable
 fun OdsKarti(obs: Obs, bagla: () -> Unit, kaldirildi: () -> Unit) {
-    if (obs.ornekHesap) return
+    if (obs.ornekHesap || obs.odsGirisi) return  // yalnız-ODS girişinde bağlantı üst çubuktan yönetilir
     val bilgi = obs.ods.bilgi
     Kart {
         Text("Akbim ODS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -70,7 +72,7 @@ fun OdsKarti(obs: Obs, bagla: () -> Unit, kaldirildi: () -> Unit) {
 /** ODS bağlama: adres → il → kurum (aramalı) → sınıf seviyesi → öğrenci no / T.C. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OdsBaglaSayfasi(ods: OdsBaglanti, bitti: () -> Unit) {
+fun OdsBaglaSayfasi(ods: OdsBaglanti, girisIcin: Boolean = false, bitti: () -> Unit) {
     val kapsam = rememberCoroutineScope()
     var adres by remember { mutableStateOf(OdsBaglanti.VARSAYILAN_ADRES) }
     var iller by remember { mutableStateOf<List<OdsBaglanti.Secenek>>(emptyList()) }
@@ -105,7 +107,7 @@ fun OdsBaglaSayfasi(ods: OdsBaglanti, bitti: () -> Unit) {
             .navigationBarsPadding().imePadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("ODS hesabını bağla", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(if (girisIcin) "Akbim ODS ile giriş yap" else "ODS hesabını bağla", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(
             "Akbim ODS (Online Değerlendirme Sistemi) yayınevi ve kurum denemelerinin sonuçlarını gösterir. Bilgiler yalnızca bu " +
                 "telefonda, şifrelenerek saklanır.",
@@ -170,13 +172,45 @@ fun OdsBaglaSayfasi(ods: OdsBaglanti, bitti: () -> Unit) {
                 onClick = {
                     calisiyor = true; hata = null
                     kapsam.launch {
-                        runCatching { ods.bagla(adres, il!!.deger, kurum!!.deger, kurum!!.ad, seviye!!, numara) }
+                        runCatching { ods.bagla(adres, il!!.deger, kurum!!.deger, kurum!!.ad, seviye!!, numara, bagimsiz = girisIcin) }
                             .onSuccess { bitti() }
                             .onFailure { hata = it.message ?: "ODS'e bağlanılamadı." }
                         calisiyor = false
                     }
                 },
-            ) { Text(if (calisiyor) "Bağlanıyor…" else "Bağla") }
+            ) { Text(if (calisiyor) "Bağlanıyor…" else if (girisIcin) "Giriş yap" else "Bağla") }
         }
+    }
+}
+
+/** OBS hesabı olmadan yalnızca Akbim ODS ile girilince: tek ekran (ODS sınavları), OBS'i bağlama ve çıkış. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OdsYalnizEkran(obs: Obs, obsBagla: () -> Unit, cikis: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    androidx.compose.material3.Scaffold(
+        topBar = {
+            androidx.compose.material3.TopAppBar(
+                title = {
+                    Column {
+                        Text("ODS Sınavları", fontWeight = FontWeight.Bold)
+                        obs.ods.bilgi?.kurumAd?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                },
+                actions = {
+                    androidx.compose.material3.IconButton(onClick = { menu = true }) {
+                        androidx.compose.material3.Icon(Icons.Outlined.MoreVert, "Menü")
+                    }
+                    androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("Okul OBS hesabını da bağla") }, { menu = false; obsBagla() })
+                        DropdownMenuItem({ Text("Çıkış yap") }, { menu = false; cikis() })
+                    }
+                },
+            )
+        },
+    ) { ic ->
+        androidx.compose.foundation.layout.Box(Modifier.padding(ic)) { SinavlarEkrani() }
     }
 }

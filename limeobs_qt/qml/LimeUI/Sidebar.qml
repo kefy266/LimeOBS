@@ -11,7 +11,8 @@ Rectangle {
     signal collapse()
     signal paletteRequested()
 
-    readonly property var items: [
+    readonly property var items: App.odsOnly ? [{ page: "exams", icon: "chart", label: qsTr("ODS Sınavları") }] : obsItems
+    readonly property var obsItems: [
         { page: "home", icon: "home", label: qsTr("Ana Sayfa") },
         { page: "assistant", icon: "sparkle", label: qsTr("Asistan") },
         { page: "schedule", icon: "calendar", label: qsTr("Ders Programı") },
@@ -138,10 +139,10 @@ Rectangle {
                 implicitHeight: 46
                 hoverEnabled: true
                 Accessible.name: qsTr("Profil")
-                onClicked: root.navigate("profile")
+                onClicked: root.navigate(App.odsOnly ? "exams" : "profile")
                 background: Rectangle {
                     radius: Theme.radiusSm
-                    color: root.current === "profile" ? Theme.selected : account.hovered ? Theme.hover : "transparent"
+                    color: root.current === "profile" && !App.odsOnly ? Theme.selected : account.hovered ? Theme.hover : "transparent"
                 }
                 contentItem: RowLayout {
                     spacing: 10

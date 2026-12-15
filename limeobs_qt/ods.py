@@ -155,6 +155,18 @@ class Ods:
     def linked(self) -> bool:
         return bool(self.config.get("number"))
 
+    @property
+    def standalone(self) -> bool:
+        """OBS hesabı olmadan, yalnızca ODS ile giriş yapılmış mı (uygulama yalnız ODS sınavlarını gösterir)."""
+        return self.linked and bool(self.config.get("standalone"))
+
+    def remember(self, **values):
+        """Bağlantı kaydına ek bilgi yazar (ör. standalone, öğrenci adı)."""
+        if not self.linked:
+            return
+        self.config.update(values)
+        self._write_config()
+
     def _number(self):
         try:
             return security.decrypt_string(self.config.get("number") or "")

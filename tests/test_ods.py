@@ -62,6 +62,22 @@ class OdsTest(unittest.TestCase):
             o.unlink()
             self.assertFalse((Path(d) / "ods.json").exists())
 
+    def test_standalone_flag_persists_and_clears(self):
+        with tempfile.TemporaryDirectory() as d:
+            o = ods.Ods(d)
+            self.assertFalse(o.standalone)
+            o.remember(standalone=True)  # bağlı değilken yazılmaz
+            self.assertFalse((Path(d) / "ods.json").exists())
+            o.session.post = Mock(return_value=Mock(status_code=200, json=lambda: {"success": True}))
+            o.link("okul.ozdebir.net", "06", "0601", "OKUL", "7", "12345")
+            o.remember(standalone=True, name="Ali Veli")
+            again = ods.Ods(d)
+            self.assertTrue(again.standalone)
+            self.assertEqual(again.config["name"], "Ali Veli")
+            again.remember(standalone=False)  # OBS girişi yapılınca ODS o hesaba bağlanır
+            self.assertFalse(ods.Ods(d).standalone)
+            self.assertTrue(ods.Ods(d).linked)
+
     def test_rejected_login(self):
         with tempfile.TemporaryDirectory() as d:
             o = ods.Ods(d)

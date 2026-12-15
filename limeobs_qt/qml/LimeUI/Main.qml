@@ -33,7 +33,7 @@ ApplicationWindow {
 
     // Tepsi açıksa kapatma düğmesi pencereyi gizler (uygulama arka planda bildirim göndermeye devam eder)
     onClosing: close => {
-        if (App.trayAvailable && App.trayEnabled && App.loggedIn) {
+        if (App.trayAvailable && App.trayEnabled && App.loggedIn && !App.odsOnly) {
             close.accepted = false
             window.hide()
             window.hiddenToTray()

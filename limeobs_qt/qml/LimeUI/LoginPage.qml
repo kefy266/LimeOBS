@@ -122,6 +122,36 @@ Rectangle {
             visible: !App.busy
             onClicked: { root.error = ""; App.startQrLogin(); qrPopup.open() }
         }
+        // Akbim ODS (yayınevi/kurum denemeleri): OBS hesabı olmadan yalnızca sınav sonuçları
+        OButton {
+            Layout.fillWidth: true
+            implicitHeight: 44
+            text: qsTr("Akbim ODS ile giriş yap")
+            iconName: "chart"
+            visible: !App.busy && !App.odsSaved
+            onClicked: { root.error = ""; odsDialog.open() }
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
+            ToolTip.text: qsTr("OBS hesabın yoksa yayınevi ve kurum denemelerini (ör. okul.ozdebir.net) tek başına görebilirsin.")
+        }
+        OButton {
+            Layout.fillWidth: true
+            implicitHeight: 44
+            text: qsTr("ODS hesabınla devam et")
+            iconName: "chart"
+            visible: !App.busy && App.odsSaved
+            onClicked: App.odsResume()
+        }
+        Text {
+            visible: App.odsSaved && !App.busy
+            Layout.fillWidth: true
+            text: qsTr("OBS'e giriş yaparsan ODS sınavların da OBS hesabına bağlanır.")
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSmall
+            color: Theme.textFaint
+        }
         // Okul hesabı olmayanlar için uydurma verilerle örnek hesap
         Text {
             id: demoLink
@@ -142,6 +172,8 @@ Rectangle {
             }
         }
     }
+
+    OdsLinkDialog { id: odsDialog; signIn: true }
 
     // Telefondan QR ile giriş: telefon QR'ı okuyup giriş bilgilerini şifreli olarak gönderir
     Popup {

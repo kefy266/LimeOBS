@@ -427,12 +427,13 @@ fun SinavlarEkrani() {
                 Ozet("Sınav", "${oz.sinavlar.size}", Modifier.weight(1f))
             }
         }
-        val denemeler = oz.sinavlar.filter { it.kategori == "Deneme" }.sortedBy { Obs.tarihSayi(it.tarih) }
+        val denemeler = oz.sinavlar.filter { it.kategori == (if (obs.odsGirisi) "ODS" else "Deneme") && it.yayinlandi }
+            .sortedBy { Obs.tarihSayi(it.tarih) }
         if (denemeler.size >= 2) {
             item {
                 Kart {
                     Text("Puan gidişatı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Deneme sınavların", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (obs.odsGirisi) "ODS sınavların" else "Deneme sınavların", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(12.dp))
                     PuanGrafigi(denemeler.map { it.puan.toFloat() })
                 }
