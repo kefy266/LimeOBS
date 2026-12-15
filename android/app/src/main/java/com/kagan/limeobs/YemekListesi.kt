@@ -89,6 +89,19 @@ object YemekListesi {
         }
     }
 
+    /** Tek parçada birden çok tarih varsa ("16 Aralık 2026 Çarşamba 17 Aralık 2026 Perşembe") her tarihi ayrı başlık yapar;
+     *  genişlik harf sayısıyla orantılı paylaştırılır (sütun ortaları için yeterli). */
+    private fun tarihlereBol(b: Kelime): List<Kelime> {
+        val desen = Regex("(?<!\\d)\\d{1,2}\\s+(" + AYLAR.joinToString("|") + ")", RegexOption.IGNORE_CASE)
+        val baslangiclar = desen.findAll(kucuk(b.metin)).map { it.range.first }.toList()
+        if (baslangiclar.size < 2) return listOf(b)
+        val uzunluk = b.metin.length.toFloat()
+        return baslangiclar.mapIndexed { i, bas ->
+            val son = baslangiclar.getOrNull(i + 1) ?: b.metin.length
+            Kelime(b.x0 + (b.x1 - b.x0) * bas / uzunluk, b.x0 + (b.x1 - b.x0) * son / uzunluk, b.y, b.metin.substring(bas, son).trim())
+        }
+    }
+
     private fun sayfaCoz(k: List<Kelime>, h: Float): List<Gun> {
         // 1. Gün başlık satırı: tarih benzeri kelimelerin en kalabalık olduğu satır (sayfanın üst kısmında)
         val tarihli = k.filter { tarihMi(it.metin) && it.y >= h * 0.4f }
@@ -97,13 +110,17 @@ object YemekListesi {
         val satir = k.filter { abs(it.y - refY) < 8 }.sortedBy { it.x0 }
         // Yan yana kelimeleri başlık gruplarına topla (sütunlar arası boşluk kelime boşluğundan büyük)
         val gruplar = mutableListOf<MutableList<Kelime>>()
+        // Sütunlar dar olunca iki günün başlığı arasındaki boşluk da kelime boşluğu kadar kalabiliyor
+        // ("16 Aralık 2026 Çarşamba 17 Aralık 2026 Perşembe"): grupta ay adı varken gelen 1-2 haneli sayı yeni gün başlatır.
         satir.forEach { w ->
             val son = gruplar.lastOrNull()?.last()
-            if (son != null && w.x0 - son.x1 < 15f) gruplar.last().add(w) else gruplar.add(mutableListOf(w))
+            val yeniGun = gruplar.lastOrNull()?.any { g -> kucuk(g.metin).split(' ').any { it in AYLAR } } == true &&
+                Regex("\\d{1,2}").matches(w.metin.split(' ').first())
+            if (son != null && w.x0 - son.x1 < 15f && !yeniGun) gruplar.last().add(w) else gruplar.add(mutableListOf(w))
         }
         val basliklar = gruplar.map { g ->
             Kelime(g.first().x0, g.last().x1, g.minOf { it.y }, g.joinToString(" ") { it.metin }.replace(Regex("(\\d) (\\d)(?=\\D|$)"), "$1$2"))
-        }.filter { tarihMi(it.metin) }
+        }.flatMap(::tarihlereBol).filter { tarihMi(it.metin) }
         if (basliklar.size < 2) return emptyList()
 
         // 2. Sütun sınırları: başlık ortalarının orta noktaları
