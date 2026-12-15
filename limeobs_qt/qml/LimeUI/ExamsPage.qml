@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import LimeBackend
 
 // Sınavlar: tür filtresi, sınav seçerek ortalama (genel + ders bazında), puan grafiği ve sınav detayı.
 PageScaffold {
@@ -13,13 +14,30 @@ PageScaffold {
     property var selected: ({})
     property var detailExam: null
 
-    readonly property var allExams: ready ? pageData.exams : []
+    // Akbim ODS (yayınevi/kurum denemeleri) ayrı bir sistemden gelir; bağlıysa listeye katılır
+    property var odsData: null
+    readonly property bool odsLinked: !!(odsData && odsData.linked)
+    readonly property bool odsLoading: App.loadingPages.indexOf("ods") >= 0
+    readonly property var odsExams: odsData && odsData.exams ? odsData.exams : []
+    readonly property var allExams: (ready ? pageData.exams : []).concat(odsExams)
     readonly property var shown: allExams.filter(e => filter === "all" || e.kind === filter)
     readonly property var picked: shown.filter(e => selected[e.id])
-    readonly property var basis: picked.length > 0 ? picked : shown
+    // Sonucu yayınlanmamış ODS sınavları ortalamaya katılmaz
+    readonly property var basis: (picked.length > 0 ? picked : shown).filter(e => e.published !== false)
+
+    function loadOds() {
+        odsData = App.page("ods") || null
+        if (odsData === null) App.refresh("ods")
+    }
+    Component.onCompleted: if (visible) loadOds()
+    Connections {
+        target: App
+        function onDataChanged(name) { if (name === "ods") page.odsData = App.page("ods") }
+        function onOdsChanged() { App.refresh("ods") }
+    }
     readonly property var stats: computeStats(basis)
 
-    onVisibleChanged: if (!visible) detailExam = null
+    onVisibleChanged: if (visible) loadOds(); else detailExam = null
 
     function toggle(id) {
         const s = Object.assign({}, selected)
@@ -68,7 +86,7 @@ PageScaffold {
         spacing: 10
         Segmented {
             model: [{ value: "deneme", label: qsTr("Denemeler") }, { value: "tarama", label: qsTr("Taramalar (DAS)") },
-                    { value: "all", label: qsTr("Tümü") }]
+                    { value: "ods", label: qsTr("ODS") }, { value: "all", label: qsTr("Tümü") }]
             value: page.filter
             onPicked: v => page.filter = v
         }
@@ -87,6 +105,60 @@ PageScaffold {
                 const s = {}
                 for (const e of page.shown) s[e.id] = true
                 page.selected = s
+            }
+        }
+    }
+
+    // --- Akbim ODS bağlantısı
+    SectionCard {
+        visible: page.filter === "ods"
+        title: qsTr("Akbim ODS")
+        iconName: "chart"
+        badge: page.odsLinked ? [page.odsData.school, page.odsData.city].filter(x => x).join(" • ") : ""
+        Text {
+            Layout.fillWidth: true
+            visible: !page.odsLinked
+            text: page.odsData && page.odsData.demo
+                  ? qsTr("Örnek hesapta ODS bağlanamaz. Kendi hesabınla girince yayınevi ve kurum denemelerini (ör. okul.ozdebir.net) buraya bağlayabilirsin.")
+                  : qsTr("Yayınevi ve kurum denemelerinin sonuçları Akbim ODS'te (ör. okul.ozdebir.net) yayınlanır. Bağlarsan net, cevap anahtarı ve Türkiye/il/ilçe/kurum dereceleri burada görünür.")
+            wrapMode: Text.WordWrap
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSmall
+            color: Theme.textMuted
+        }
+        Text {
+            Layout.fillWidth: true
+            visible: !!(page.odsData && page.odsData.error)
+            text: page.odsData && page.odsData.error ? page.odsData.error : ""
+            wrapMode: Text.WordWrap
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSmall
+            color: Theme.danger
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            spacing: 10
+            Spinner { visible: page.odsLoading }
+            Item { Layout.fillWidth: true }
+            OButton {
+                visible: page.odsLinked
+                variant: "ghost"
+                text: qsTr("Yenile")
+                enabled: !page.odsLoading
+                onClicked: App.refresh("ods")
+            }
+            OButton {
+                visible: page.odsLinked
+                variant: "ghost"
+                text: qsTr("Bağlantıyı kaldır")
+                onClicked: App.odsUnlink()
+            }
+            OButton {
+                visible: !page.odsLinked && !(page.odsData && page.odsData.demo)
+                variant: "primary"
+                text: qsTr("ODS hesabını bağla")
+                onClicked: odsDialog.open()
             }
         }
     }
@@ -200,7 +272,7 @@ PageScaffold {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: page.detailExam = examRow.modelData
+                    onClicked: if (examRow.modelData.published !== false) page.detailExam = examRow.modelData
                 }
                 RowLayout {
                     id: rowLayout
@@ -227,15 +299,19 @@ PageScaffold {
                         Text {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
-                            text: qsTr("%1 • Net %2 • D %3 / Y %4 / B %5").arg(examRow.modelData.date)
+                            text: examRow.modelData.published === false
+                                  ? qsTr("%1 • Sonuç henüz yayınlanmamış").arg(examRow.modelData.date)
+                                  : qsTr("%1 • Net %2 • D %3 / Y %4 / B %5").arg(examRow.modelData.date)
                                   .arg(page.fmt(examRow.modelData.net)).arg(examRow.modelData.dogru)
                                   .arg(examRow.modelData.yanlis).arg(examRow.modelData.bos)
+                                  + (examRow.modelData.kind === "ods" && page.filter !== "ods" ? qsTr(" • ODS") : "")
                             font.family: Theme.font
                             font.pixelSize: Theme.fontSmall
                             color: Theme.textMuted
                         }
                     }
                     Text {
+                        visible: examRow.modelData.published !== false
                         text: qsTr("%1 puan").arg(page.fmt(examRow.modelData.point))
                         font.family: Theme.font
                         font.pixelSize: Theme.fontUi
@@ -249,9 +325,11 @@ PageScaffold {
         }
         EmptyText {
             visible: page.shown.length === 0
-            text: qsTr("Bu türde sınav yok.")
+            text: page.filter === "ods" && !page.odsLinked ? qsTr("ODS hesabı bağlı değil.") : qsTr("Bu türde sınav yok.")
         }
     }
+
+    OdsLinkDialog { id: odsDialog }
 
     ExamDetail {
         exam: page.detailExam

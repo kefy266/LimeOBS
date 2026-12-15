@@ -128,6 +128,36 @@ Popup {
             }
         }
 
+        // ODS sınavlarında Türkiye / il / ilçe / kurum / şube dereceleri
+        Flow {
+            Layout.fillWidth: true
+            visible: !!(root.exam && root.exam.ranks && root.exam.ranks.length)
+            spacing: 8
+            Repeater {
+                model: root.exam && root.exam.ranks ? root.exam.ranks : []
+                delegate: Rectangle {
+                    required property var modelData
+                    width: rankText.implicitWidth + 20
+                    height: 30
+                    radius: 15
+                    color: Theme.surfaceAlt
+                    border.width: 1
+                    border.color: Theme.border
+                    Text {
+                        id: rankText
+                        anchors.centerIn: parent
+                        text: modelData.of ? qsTr("%1: <b>%2</b> / %3").arg(modelData.label).arg(modelData.rank).arg(modelData.of)
+                                           : qsTr("%1: <b>%2</b>").arg(modelData.label).arg(modelData.rank)
+                        textFormat: Text.StyledText
+                        font.family: Theme.font
+                        font.pixelSize: Theme.fontSmall
+                        font.features: { "tnum": 1 }
+                        color: Theme.text
+                    }
+                }
+            }
+        }
+
         Segmented {
             visible: root.tabs.length > 1
             model: root.tabs

@@ -23,7 +23,7 @@ hiddenimports = [
     "pypdf", "bs4", "requests", "segno",
     # backend ve yardımcı modüller yol eklenerek içe aktarıldığı için açıkça belirtilir
     "api_bridge", "ai_assistant", "school_calendar", "food_menu", "security", "backend", "schedule_pdf",
-    "updater", "version", "demo", "qr_login", "platform_paths", "exam_report",
+    "updater", "version", "demo", "qr_login", "platform_paths", "exam_report", "ods",
     "telegram_notify",
 ]
 if IS_WIN:

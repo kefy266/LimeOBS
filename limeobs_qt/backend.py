@@ -21,6 +21,7 @@ import api_bridge
 import ai_assistant
 import demo
 import exam_report
+import ods
 import qr_login
 import school_calendar
 import telegram_notify
@@ -96,6 +97,8 @@ class Backend(QObject):
 
     # iş parçacıklarından ana iş parçacığına
     _resultReady = Signal(str, "QVariant")
+    odsLinkFinished = Signal(bool, str)   # ODS hesabı bağlandı mı, hata metni
+    odsChanged = Signal()                 # bağlantı açıldı/kapandı: arayüz "ods" sayfasını yeniler
     _loginResult = Signal(bool, str)
     _qrReceived = Signal("QVariantMap")
     _qrFailed = Signal(str)
@@ -114,6 +117,8 @@ class Backend(QObject):
         self._qr = None          # etkin QR oturumu (qr_login.QrOturumu)
         self._pending_device = None
         self._linked_device = qr_login.kaydi_oku(self._root)
+        self._ods = ods.Ods(self._root)
+        self._ods_form = {}
         self._qr_state = ""      # "", "bekliyor", "alindi", "suresi-doldu", "hata"
         self._qr_message = ""
         self._qrReceived.connect(self._on_qr_received)
@@ -421,6 +426,9 @@ class Backend(QObject):
             (self._root / "masaustu_gorulen.json").unlink(missing_ok=True)
         except OSError:
             pass
+        # ODS bağlantısı da bu öğrenciye aittir
+        if self._ods.linked:
+            threading.Thread(target=self._ods.unlink, daemon=True).start()
         # Telegram bağlantısı bu hesaba aittir; başka biri giriş yaparsa onun bildirimleri gitmesin
         self._tg_timer.stop()
         if telegram_notify.is_linked():
@@ -1076,6 +1084,78 @@ class Backend(QObject):
 
     def _load_exams(self):
         return {"exams": list(reversed(self._exam_records()))}
+
+    # ------------------------------------------------------------------ Akbim ODS (yayınevi sınavları)
+
+    def _load_ods(self):
+        """ODS sınavları, Sınavlar sayfasındaki kayıtlarla aynı biçimde (ayrıntı, cevap anahtarı, dereceler)."""
+        if demo.active() or not self._ods.linked:
+            return {"linked": False, "demo": demo.active(), "url": self._ods.url, "exams": []}
+        from concurrent.futures import ThreadPoolExecutor
+        idx = self._ods.index()
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda e: self._ods.result(e["id"]), idx["exams"]))
+        exams = []
+        for e, data in zip(idx["exams"], results):
+            rec = {"id": f"ods-{e['id']}", "name": tr_title(e["name"]), "kind": "ods", "period": tr_title(e["period"]),
+                   "date": fmt_short(e["date"]) if e["date"] else "", "sort": e["date"].isoformat() if e["date"] else "",
+                   "point": 0, "net": 0, "dogru": 0, "yanlis": 0, "bos": 0, "q": 0, "rate": 0, "classRank": 0,
+                   "schoolRank": 0, "classSize": 0, "schoolSize": 0, "avgNet": 0, "booklet": "", "topics": [],
+                   "lessons": [], "ranks": [], "points": [], "published": bool(data)}
+            if data:
+                r = ods.parse_result(data, self._lesson_name)
+                ranks = {x["label"]: x for x in r["ranks"]}
+                q = sum(l["q"] for l in r["lessons"])
+                d = sum(l["d"] for l in r["lessons"])
+                rec.update(r, net=round(sum(l["net"] for l in r["lessons"]), 2), dogru=d,
+                           yanlis=sum(l["y"] for l in r["lessons"]), bos=sum(l["b"] for l in r["lessons"]), q=q,
+                           rate=round(100 * d / q) if q else 0,
+                           classRank=ranks.get("Şube", {}).get("rank", 0), schoolRank=ranks.get("Kurum", {}).get("rank", 0),
+                           classSize=ranks.get("Şube", {}).get("of", 0), schoolSize=ranks.get("Kurum", {}).get("of", 0))
+            exams.append(rec)
+        exams.sort(key=lambda x: x["sort"], reverse=True)
+        return {"linked": True, "url": self._ods.url, "school": idx["school"], "city": idx["city"], "exams": exams}
+
+    def _load_ods_cities(self):
+        return {"items": self._ods.cities(self._ods_form.get("url"))}
+
+    def _load_ods_schools(self):
+        city = self._ods_form.get("city")
+        return {"city": city, "items": self._ods.institutions(city, self._ods_form.get("url")) if city else []}
+
+    @Slot(str)
+    def odsLoadCities(self, url):
+        self._ods_form = {"url": url}
+        self._data.pop("ods_schools", None)
+        self.refresh("ods_cities")
+
+    @Slot(str, str)
+    def odsLoadSchools(self, url, city):
+        self._ods_form = {"url": url, "city": city}
+        self.refresh("ods_schools")
+
+    @Slot(str, str, str, str, str, str)
+    def odsLink(self, url, city, kurum, kurum_name, level, number):
+        def worker():
+            try:
+                self._ods.link(url, city, kurum, kurum_name, level, number)
+                ok, msg = True, ""
+            except ods.OdsError as e:
+                ok, msg = False, str(e)
+            except Exception as e:
+                print(f"[LimeOBS] ODS bağlantı hatası: {type(e).__name__}: {e}")
+                ok, msg = False, "ODS sunucusuna bağlanılamadı."
+            self.odsLinkFinished.emit(ok, msg)
+            if ok:
+                self.odsChanged.emit()
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot()
+    def odsUnlink(self):
+        def worker():
+            self._ods.unlink()
+            self.odsChanged.emit()
+        threading.Thread(target=worker, daemon=True).start()
 
     def _load_food(self):
         today = date.today()
