@@ -24,7 +24,8 @@ Popup {
     property string error: ""
     property bool working: false
 
-    readonly property var cities: (App.page("ods_cities") || {}).items || []
+    // App.page() bir yuvadır, değişince bağlama kendiliğinden yenilenmez: veri gelince elle atanır
+    property var cities: []
     property var schools: []
     readonly property var shownSchools: {
         const q = schoolSearch.text.trim().toLocaleLowerCase(Qt.locale("tr_TR"))
@@ -35,7 +36,7 @@ Popup {
     readonly property bool loadingSchools: App.loadingPages.indexOf("ods_schools") >= 0
 
     onOpened: {
-        error = ""; working = false; city = ""; kurum = ""; kurumName = ""; level = ""; schools = []
+        error = ""; working = false; city = ""; kurum = ""; kurumName = ""; level = ""; schools = []; cities = []
         number.text = ""; schoolSearch.text = ""
         App.odsLoadCities(url)
     }
@@ -47,8 +48,11 @@ Popup {
                 const d = App.page("ods_schools") || {}
                 if (d.city === root.city) root.schools = d.items || []
             }
-            if (name === "ods_cities" && (App.page("ods_cities") || {}).error)
-                root.error = qsTr("ODS adresine ulaşılamadı. Adresi kontrol et.")
+            if (name === "ods_cities") {
+                const d = App.page("ods_cities") || {}
+                root.cities = d.items || []
+                if (d.error) root.error = qsTr("ODS adresine ulaşılamadı. Adresi kontrol et.")
+            }
         }
         function onOdsLinkFinished(ok, message) {
             root.working = false
