@@ -71,6 +71,9 @@ def greeting(now):
     return "İyi akşamlar"
 
 
+PROFILE_RETRY_S = (5, 15, 30, 60)  # profil alınamazsa yeniden deneme aralıkları
+
+
 class Backend(QObject):
     # QML'e açılan durum değişiklikleri
     loggedInChanged = Signal()
@@ -121,6 +124,7 @@ class Backend(QObject):
         self._linked_device = qr_login.kaydi_oku(self._root)
         self._ods = ods.Ods(self._root)
         self._ods_form = {}
+        self._profile_retries = 0
         self._ods_only = False   # OBS hesabı olmadan yalnızca Akbim ODS ile giriş
         self._odsSignedIn.connect(self._enter_ods_only)
         self._qr_state = ""      # "", "bekliyor", "alindi", "suresi-doldu", "hata"
@@ -392,6 +396,7 @@ class Backend(QObject):
                 self.loginFailed.emit(message)
             return
         self._logged_in = True
+        self._profile_retries = 0
         if self._pending_device:
             self._linked_device = self._pending_device
             self._pending_device = None
@@ -825,14 +830,53 @@ class Backend(QObject):
             if not (result or {}).get("error"):
                 self._profile = result or {}
                 self.profileChanged.emit()
+                if self._profile_retries:  # ana sayfa da aynı kesintide eksik yüklenmiş olabilir
+                    self._profile_retries = 0
+                    self.refresh("home")
+            elif not self._profile:
+                self._retry_profile()
         self._data[name] = result
         self.dataChanged.emit(name)
+        if name in ("profile", "home"):
+            self._sync_home_title()
+
+    def _home_title(self):
+        first = (self._profile.get("name") or "").split(" ")[0]
+        return f"Merhaba {first}" if first else "Merhaba"
+
+    def _sync_home_title(self):
+        """Profil ve ana sayfa ayrı yüklenir; hangisi önce gelirse gelsin karşılama güncel adı gösterir."""
+        home = self._data.get("home")
+        if home and not home.get("error") and home.get("title") != self._home_title():
+            self._data["home"] = dict(home, title=self._home_title())
+            self.dataChanged.emit("home")
+
+    def _retry_profile(self):
+        """Profil alınamadıysa artan aralıklarla yeniden dener (sınırlı sayıda)."""
+        if self._profile_retries >= len(PROFILE_RETRY_S):
+            return
+        delay = PROFILE_RETRY_S[self._profile_retries]
+        self._profile_retries += 1
+        QTimer.singleShot(delay * 1000, self, self._retry_profile_now)
+
+    def _retry_profile_now(self):
+        if self._logged_in and not self._ods_only and not demo.active() and not self._profile:
+            self.refresh("profile")
 
     def _load_profile(self):
         prof = api_bridge.get_adaptive_profile_data() or {}
-        meta = api_bridge.get_school_metadata() or {}
         is_parent = prof.get("role") == "Veli"
-        name = (prof.get("parent_name") if is_parent else prof.get("student_name")) or "Öğrenci"
+        name = prof.get("parent_name") if is_parent else prof.get("student_name")
+        if not name:
+            # Sunucu yanıt vermedi ya da oturum düştü: oturumu tazeleyip bir kez daha dene
+            if api_bridge.check_session_status(force=True) is False:
+                api_bridge.ensure_valid_session()
+            prof = api_bridge.get_adaptive_profile_data(force_refresh=True) or {}
+            is_parent = prof.get("role") == "Veli"
+            name = prof.get("parent_name") if is_parent else prof.get("student_name")
+            if not name:
+                raise RuntimeError("profilde ad bulunamadı")
+        meta = api_bridge.get_school_metadata() or {}
         parts = [p for p in (prof.get("student_class") and f"Sınıf {prof['student_class']}",
                              prof.get("student_no") and f"No {prof['student_no']}") if p]
         photo = prof.get("photo_bytes")
@@ -981,9 +1025,8 @@ class Backend(QObject):
 
         exams = [e for e in self._exam_records(with_reports=False) if e["kind"] == "deneme"][-3:]
 
-        first = (self._profile.get("name") or "").split(" ")[0]
         return {
-            "title": f"Merhaba {first}" if first else "Merhaba",
+            "title": self._home_title(),
             "status": self._status_text(now),
             "date": f"{today.day} {MONTHS[today.month - 1]} {today.year} {DAY_NAMES[today.weekday()]}",
             "todaySlots": [{"lesson": l["lesson"], "start": l["time"].split("-")[0], "end": l["time"].split("-")[-1]}
